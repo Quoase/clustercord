@@ -1163,6 +1163,73 @@
       display: block;
     }
 
+    /* ===== V5.6.1: editar / apagar a própria mensagem (janela de 5 min) ===== */
+    .cc-msg-actions {
+      display: none;
+      position: absolute;
+      top: -13px;
+      right: 8px;
+      gap: 4px;
+      z-index: 3;
+    }
+    .message-bubble:hover .cc-msg-actions,
+    .message-bubble.cc-actions-open .cc-msg-actions {
+      display: flex;
+    }
+    .cc-msg-actions button {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-main);
+      cursor: pointer;
+      font-size: 0.75rem;
+      line-height: 1;
+      padding: 4px 7px;
+    }
+    .cc-msg-actions button:hover { filter: brightness(1.25); }
+    .cc-msg-actions button.cc-act-del { color: var(--accent-danger); }
+    .cc-edited-tag {
+      font-size: 0.68rem;
+      font-style: italic;
+      font-weight: 400;
+      opacity: 0.65;
+      margin-left: 0.4rem;
+    }
+    .cc-edit-box {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      min-width: min(260px, 100%);
+    }
+    .cc-edit-input {
+      width: 100%;
+      box-sizing: border-box;
+      resize: vertical;
+      min-height: 2.4rem;
+      background: var(--bg-panel);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.5rem 0.6rem;
+      font: inherit;
+      font-weight: 400;
+      line-height: 1.4;
+    }
+    .cc-edit-input:focus { outline: 1px solid var(--accent-blue); }
+    .cc-edit-row { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+    .cc-edit-row button {
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 10px;
+    }
+    .cc-edit-save { background: var(--accent-blue); color: #000; }
+    .cc-edit-save:disabled { opacity: 0.5; cursor: not-allowed; }
+    .cc-edit-cancel { background: var(--bg-input); color: var(--text-main); }
+    .cc-edit-hint { font-size: 0.68rem; opacity: 0.7; font-weight: 400; }
+
     .chat-input-area {
       padding: 1rem 1.5rem;
       background: var(--bg-panel);
@@ -2990,7 +3057,7 @@
     };
 
     // ===== Cluster+ (V5.1, ADITIVO) =====
-    const CLUSTER_PLUS_THEMES = ['natal', 'dark', 'white', 'blue', 'pink'];
+    const CLUSTER_PLUS_THEMES = ['natal', 'dark', 'white', 'blue', 'pink', 'leonida'];
 
     // Somente o Criador (Felypex) libera/estende/remove dias de Cluster+ de um usuário.
     async function grantClusterPlus(rawNick, rawDays) {
@@ -6104,6 +6171,270 @@
     btnSend.addEventListener('click', sendMessage);
     messageInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
 
+    /* ===== V5.6.1: editar / apagar a própria mensagem (somente até 5 minutos após o envio) =====
+       - Qualquer pessoa edita/apaga SÓ as próprias mensagens dentro de 5 min.
+       - Em grupos, Dono, Criador e quem recebeu permissão de apagar continuam apagando
+         qualquer mensagem sem prazo (botão ✕ que já existia).
+       - O prazo também precisa ser garantido nas Firestore Rules (veja as regras da atualização). */
+    const CC_MSG_EDIT_WINDOW_MS = 5 * 60 * 1000;
+    let ccEditing = null;            // { id, value, sel } mensagem em edição (sobrevive aos re-renders)
+    let ccRerenderMessages = null;   // preenchido por carregarMensagens()
+
+    function ccMessageTimeMs(msg) {
+      const ts = msg && msg.timestamp;
+      if (!ts) return Date.now(); // serverTimestamp ainda pendente = acabou de ser enviada
+      try {
+        if (typeof ts.toMillis === 'function') return ts.toMillis();
+        if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+        const d = new Date(ts);
+        return Number.isNaN(d.getTime()) ? Date.now() : d.getTime();
+      } catch (e) { return Date.now(); }
+    }
+
+    function ccMessageRemainingMs(msg) {
+      return CC_MSG_EDIT_WINDOW_MS - (Date.now() - ccMessageTimeMs(msg));
+    }
+
+    function ccIsOwnMessage(msg) {
+      return !!msg && msg.sender === currentUser &&
+        (!msg.senderUid || !authenticatedUid || msg.senderUid === authenticatedUid);
+    }
+
+    // Mensagens de resposta guardam a citação no começo do texto: só a parte da resposta é editável.
+    function ccSplitEditableText(text) {
+      const s = String(text || '');
+      const START = '↩ Respondendo a: ';
+      const ANS = 'Sua resposta:';
+      if (s.indexOf(START) === 0) {
+        const i = s.indexOf(ANS);
+        if (i >= 0) {
+          const cut = i + ANS.length;
+          return { prefix: s.slice(0, cut), body: s.slice(cut).replace(/^\r?\n/, '') };
+        }
+      }
+      return { prefix: '', body: s };
+    }
+
+    function ccCancelMessageEdit() {
+      ccEditing = null;
+      if (typeof ccRerenderMessages === 'function') ccRerenderMessages();
+    }
+
+    async function ccSaveMessageEdit(msg, newBody) {
+      const split = ccSplitEditableText(msg.text);
+      const trimmed = String(newBody || '').trim();
+      if (!trimmed) {
+        alert('A mensagem não pode ficar vazia. Para removê-la, use o botão de apagar.');
+        return 'invalid';
+      }
+      if (ccMessageRemainingMs(msg) <= 0) {
+        alert('O prazo de 5 minutos para editar esta mensagem já acabou.');
+        ccCancelMessageEdit();
+        return 'expired';
+      }
+      const finalText = split.prefix ? `${split.prefix}\n${trimmed}` : trimmed;
+      if (finalText === String(msg.text || '')) { ccCancelMessageEdit(); return 'same'; }
+
+      const payload = { text: finalText, edited: true, editedAt: serverTimestamp() };
+      try {
+        const m = await ccResolveMentions(finalText);
+        if (m && m.stored && m.stored.length) payload.mentions = m.stored;
+        else if (Array.isArray(msg.mentions) && msg.mentions.length) payload.mentions = [];
+      } catch (e) { /* menções são opcionais */ }
+
+      const ref = doc(db, 'messages', msg.id);
+      try {
+        try {
+          await updateDoc(ref, payload);
+        } catch (err) {
+          // Se as Rules ainda não aceitarem "mentions", tenta de novo sem ele.
+          if (payload.mentions !== undefined && err && err.code === 'permission-denied') {
+            delete payload.mentions;
+            await updateDoc(ref, payload);
+          } else {
+            throw err;
+          }
+        }
+        ccEditing = null;
+        return 'ok';
+      } catch (error) {
+        console.error('Erro ao editar mensagem:', error);
+        alert(
+          error?.code === 'permission-denied'
+            ? 'O Firebase recusou a edição. Publique as novas Firestore Rules (editar a própria mensagem em até 5 minutos) ou o prazo já acabou.'
+            : `Não foi possível editar a mensagem: ${error?.code || error?.message || 'erro desconhecido'}`
+        );
+        return 'error';
+      }
+    }
+
+    async function ccDeleteOwnMessage(msg) {
+      if (ccMessageRemainingMs(msg) <= 0) {
+        alert('O prazo de 5 minutos para apagar esta mensagem já acabou.');
+        if (typeof ccRerenderMessages === 'function') ccRerenderMessages();
+        return;
+      }
+      if (!confirm('Apagar esta mensagem? Essa ação não pode ser desfeita.')) return;
+      try {
+        await deleteDoc(doc(db, 'messages', msg.id));
+        if (ccEditing && ccEditing.id === msg.id) ccEditing = null;
+      } catch (error) {
+        console.error('Erro ao apagar mensagem:', error);
+        alert(
+          error?.code === 'permission-denied'
+            ? 'O Firebase recusou a exclusão. Publique as novas Firestore Rules (apagar a própria mensagem em até 5 minutos) ou o prazo já acabou.'
+            : `Não foi possível apagar a mensagem: ${error?.code || error?.message || 'erro desconhecido'}`
+        );
+        return;
+      }
+      // Vídeo guardado em videoClips: limpa os pedaços para não ocupar espaço no Firestore (se as Rules permitirem).
+      try {
+        const clip = getClusterVideo(msg.text);
+        if (clip && clip.clipId) {
+          const parts = await getDocs(collection(db, 'videoClips', clip.clipId, 'parts'));
+          await Promise.all(parts.docs.map(d => deleteDoc(d.ref)));
+          await deleteDoc(doc(db, 'videoClips', clip.clipId));
+        }
+      } catch (_) { /* melhor esforço */ }
+    }
+
+    function ccBuildMessageEditor(msg) {
+      const split = ccSplitEditableText(msg.text);
+      if (!ccEditing || ccEditing.id !== msg.id) ccEditing = { id: msg.id, value: split.body, sel: null };
+
+      const box = document.createElement('div');
+      box.className = 'cc-edit-box';
+
+      const input = document.createElement('textarea');
+      input.className = 'cc-edit-input';
+      input.rows = 2;
+      input.value = ccEditing.value;
+      input.setAttribute('aria-label', 'Editar mensagem');
+
+      const row = document.createElement('div');
+      row.className = 'cc-edit-row';
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'cc-edit-save';
+      saveBtn.textContent = 'Salvar';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'cc-edit-cancel';
+      cancelBtn.textContent = 'Cancelar';
+
+      const hint = document.createElement('span');
+      hint.className = 'cc-edit-hint';
+      hint.textContent = 'Enter salva • Shift+Enter quebra linha • Esc cancela';
+
+      row.appendChild(saveBtn);
+      row.appendChild(cancelBtn);
+      row.appendChild(hint);
+      box.appendChild(input);
+      box.appendChild(row);
+
+      const remember = () => {
+        if (!ccEditing || ccEditing.id !== msg.id) return;
+        ccEditing.value = input.value;
+        ccEditing.sel = [input.selectionStart, input.selectionEnd];
+      };
+      input.addEventListener('input', remember);
+      input.addEventListener('keyup', remember);
+      input.addEventListener('click', remember);
+
+      const doSave = async () => {
+        if (saveBtn.disabled) return;
+        saveBtn.disabled = true;
+        const result = await ccSaveMessageEdit(msg, input.value);
+        // Sucesso: o Firestore dispara o snapshot e a conversa é redesenhada sozinha.
+        if (result === 'invalid' || result === 'error') saveBtn.disabled = false;
+      };
+      saveBtn.addEventListener('click', doSave);
+      cancelBtn.addEventListener('click', ccCancelMessageEdit);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSave(); }
+        else if (e.key === 'Escape') { e.preventDefault(); ccCancelMessageEdit(); }
+      });
+
+      setTimeout(() => {
+        if (!input.isConnected) return;
+        input.focus();
+        const sel = ccEditing && ccEditing.id === msg.id ? ccEditing.sel : null;
+        try {
+          if (sel) input.setSelectionRange(sel[0], sel[1]);
+          else input.setSelectionRange(input.value.length, input.value.length);
+        } catch (e) {}
+      }, 0);
+
+      return box;
+    }
+
+    function ccBuildOwnMessageActions(msg, bubble, canEdit, canDelete) {
+      const remaining = ccMessageRemainingMs(msg);
+      if (remaining <= 0 || (!canEdit && !canDelete)) return;
+
+      const actions = document.createElement('div');
+      actions.className = 'cc-msg-actions';
+
+      if (canEdit) {
+        const btnEdit = document.createElement('button');
+        btnEdit.type = 'button';
+        btnEdit.className = 'cc-act-edit';
+        btnEdit.textContent = '✎';
+        btnEdit.title = 'Editar mensagem (até 5 minutos após enviar)';
+        btnEdit.setAttribute('aria-label', 'Editar mensagem');
+        btnEdit.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (ccMessageRemainingMs(msg) <= 0) {
+            alert('O prazo de 5 minutos para editar esta mensagem já acabou.');
+            if (typeof ccRerenderMessages === 'function') ccRerenderMessages();
+            return;
+          }
+          ccEditing = { id: msg.id, value: ccSplitEditableText(msg.text).body, sel: null };
+          if (typeof ccRerenderMessages === 'function') ccRerenderMessages();
+        });
+        actions.appendChild(btnEdit);
+      }
+
+      if (canDelete) {
+        const btnOwnDel = document.createElement('button');
+        btnOwnDel.type = 'button';
+        btnOwnDel.className = 'cc-act-del';
+        btnOwnDel.textContent = '🗑';
+        btnOwnDel.title = 'Apagar mensagem (até 5 minutos após enviar)';
+        btnOwnDel.setAttribute('aria-label', 'Apagar mensagem');
+        btnOwnDel.addEventListener('click', (e) => {
+          e.stopPropagation();
+          ccDeleteOwnMessage(msg);
+        });
+        actions.appendChild(btnOwnDel);
+      }
+
+      bubble.appendChild(actions);
+
+      // Celular/APK não tem hover: toque na mensagem mostra/esconde os botões.
+      bubble.addEventListener('click', (ev) => {
+        if (!window.matchMedia || !window.matchMedia('(hover: none)').matches) return;
+        if (ev.target.closest('button, a, img, video, textarea, input, .cc-edit-box')) return;
+        if (!actions.isConnected) return;
+        bubble.classList.toggle('cc-actions-open');
+      });
+
+      // Passou dos 5 minutos: os botões somem sozinhos (sem precisar recarregar).
+      setTimeout(() => {
+        actions.remove();
+        bubble.classList.remove('cc-actions-open');
+        const box = bubble.querySelector('.cc-edit-box');
+        if (box) {
+          const save = box.querySelector('.cc-edit-save');
+          if (save) save.disabled = true;
+          const hint = box.querySelector('.cc-edit-hint');
+          if (hint) hint.textContent = 'Prazo de 5 minutos encerrado: não é mais possível salvar.';
+        }
+      }, Math.max(0, remaining) + 50);
+    }
+
     function carregarMensagens() {
       if (unsubscribeMessages) unsubscribeMessages();
       const chatEpoch = ++messageRenderEpoch;
@@ -6111,10 +6442,13 @@
 
       let cleanup = null;
       let renderPass = 0;
+      let lastRenderedMsgs = [];
+      if (ccEditing) ccEditing = null; // trocou de conversa/canal: descarta edição em andamento
 
       const renderMessages = async (msgs) => {
         const currentRenderPass = ++renderPass;
         if (chatEpoch !== messageRenderEpoch) return;
+        lastRenderedMsgs = msgs;
         msgs = [...new Map(msgs.filter(msg => msg?.id).map(msg => [msg.id, msg])).values()];
         msgs.sort((a,b) => (a.timestamp?.seconds || 0) - (b.timestamp?.seconds || 0));
         clearChatMessages();
@@ -6245,8 +6579,17 @@
               gif.replaceWith(document.createTextNode('GIF indisponível'));
             });
             bubble.appendChild(gif);
+          } else if (ccEditing && ccEditing.id === msg.id && ccIsOwnMessage(msg) && ccMessageRemainingMs(msg) > 0) {
+            bubble.appendChild(ccBuildMessageEditor(msg));
           } else {
             bubble.appendChild(document.createTextNode(String(msg.text || '')));
+            if (msg.edited) {
+              const editedTag = document.createElement('span');
+              editedTag.className = 'cc-edited-tag';
+              editedTag.textContent = '(editada)';
+              editedTag.title = 'Esta mensagem foi editada';
+              bubble.appendChild(editedTag);
+            }
           }
 
           if (activeChat.type === 'group' && (
@@ -6272,6 +6615,18 @@
             bubble.appendChild(btnDel);
           }
 
+          // V5.6.1: editar/apagar a própria mensagem (5 min). Quem já tem o ✕ de moderação (Dono, Criador
+          // ou permissão de apagar) apagar sem prazo por ele e aqui só ganha o botão de editar.
+          if (ccIsOwnMessage(msg)) {
+            const hasModerationDelete = activeChat.type === 'group' && (
+              String(currentUser || '').trim().toLowerCase() === 'felypex' ||
+              canDeleteGroupMessages(activeChat.data, currentUser)
+            );
+            const isPlainTextMessage = !messageImage && !messageVideo && !messageIsGif;
+            const isEditingNow = !!(ccEditing && ccEditing.id === msg.id);
+            ccBuildOwnMessageActions(msg, bubble, isPlainTextMessage && !isEditingNow, !hasModerationDelete);
+          }
+
           contentDiv.appendChild(bubble);
           wrapper.appendChild(avatarDiv);
           wrapper.appendChild(contentDiv);
@@ -6282,6 +6637,8 @@
           chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
         }
       };
+
+      ccRerenderMessages = () => renderMessages([...lastRenderedMsgs]);
 
       if (activeChat.type === 'direct') {
         const chatId = [currentUser, activeChat.id].sort().join("_");
@@ -13313,7 +13670,7 @@
      Nada acima foi removido. Este bloco só ACRESCENTA:
        • campo "Cluster+" (apenas o usuário Felypex) para liberar dias de Cluster+;
        • moldura Cluster+ na Clusterstore (apenas para quem tem Cluster+);
-       • aba "Temas" (Natal, Dark, White, Blue, Pink) dentro do Cluster+ (apenas membros);
+       • aba "Temas" (Natal, Dark, White, Blue, Pink, Leonida) dentro do Cluster+ (apenas membros);
        • cor de mensagem personalizada (apenas membros);
        • 6x Clustercoins (aplicado dentro das funções de recompensa, no script principal).
      ============================================================================ -->
@@ -13564,7 +13921,8 @@
     { id: 'dark',  name: 'Dark',     bar: '#000000', panel: '#07070a', chat: '#0c0c10', accent: '#0088ff', line: '#8a8d93' },
     { id: 'white', name: 'White',    bar: '#e6e9ee', panel: '#ffffff', chat: '#f5f6f8', accent: '#0a84ff', line: '#59606b' },
     { id: 'blue',  name: 'Blue',     bar: '#050f20', panel: '#0a1a33', chat: '#0d2243', accent: '#3aa0ff', line: '#8fa9cc' },
-    { id: 'pink',  name: 'Pink',     bar: '#1a0a14', panel: '#250e1c', chat: '#2f1424', accent: '#ff5fa8', line: '#c99ab3' }
+    { id: 'pink',  name: 'Pink',     bar: '#1a0a14', panel: '#250e1c', chat: '#2f1424', accent: '#ff5fa8', line: '#c99ab3' },
+    { id: 'leonida', name: 'Leonida 🌴', bar: '#12051f', panel: '#2a0f4a', chat: 'linear-gradient(160deg,#ffb347 0%,#ff5fa2 52%,#6a2fb0 100%)', accent: '#fff2f8', line: '#ffe3f1' }
   ];
   const THEME_IDS = THEMES.map(t => t.id);
   const COLORS = ['#ff4d6d', '#ff9f1c', '#e6b800', '#12b76a', '#2ec4b6', '#3a86ff', '#8338ec', '#e91e8c'];
@@ -13874,6 +14232,422 @@
   window.addEventListener('clustercord-profile-updated', sync);
   setInterval(sync, 60000);   // percebe a expiração mesmo sem nenhuma atualização do perfil
   sync();
+})();
+</script>
+
+
+<!-- ============================================================================
+     V5.6.2 (ADITIVO) - Tema "Leonida" (Cluster+).
+     Nada acima foi removido. Este bloco só ACRESCENTA:
+       • tema "Leonida" na aba Temas do Cluster+ (paleta de pôr do sol do GTA 6);
+       • cenário animado no fundo (sol, estrelas, nuvens, gaivotas, avião com faixa,
+         skyline com janelas piscando, mar com ondas e reflexo, lancha, palmeiras balançando,
+         brasas de neon subindo) + pétalas e brilhos caindo por cima do app;
+       • otimização automática para celular/APK (menos elementos, sem desfoque de vidro,
+         pausa quando a aba fica oculta). Em PC / .exe o cenário completo é usado.
+     ============================================================================ -->
+<style id="clustercord-leonida-theme">
+  /* ---------- Cores ---------- */
+  html[data-cc-theme="leonida"] {
+    --bg-dark: #12051f; --bg-panel: #1d0a31; --bg-chat: #260e3d; --bg-input: #3a1658;
+    --accent-blue: #ff5fa2; --accent-danger: #ff9a3c;
+    --text-main: #fff2f8; --text-muted: #d9aee0; --border-color: #6b2c86;
+  }
+  html[data-cc-theme="leonida"] body { background: linear-gradient(180deg, #12051f 0%, #2a0f4a 100%); color: var(--text-main); }
+
+  /* Selo "NOVO" no cartão do tema */
+  .cc-theme-card[data-cc-theme-pick="leonida"] { border-color: rgba(255, 95, 162, 0.55); }
+  .cc-theme-card.active[data-cc-theme-pick="leonida"] { border-color: #ffc247; }
+  .cc-theme-card[data-cc-theme-pick="leonida"]::before {
+    content: 'NOVO'; position: absolute; top: 8px; left: 10px; z-index: 2;
+    padding: 2px 7px; border-radius: 999px; font-size: 0.58rem; font-weight: 900; letter-spacing: 0.06em;
+    color: #fff; background: linear-gradient(135deg, #ff9a3c, #ff3f8e);
+  }
+
+  /* ---------- Camadas (só existem com o tema ligado e o app aberto) ---------- */
+  #cc-leo-scene, #cc-leo-fx { display: none; }
+  html[data-cc-theme="leonida"][data-cc-leo-on] #cc-leo-scene,
+  html[data-cc-theme="leonida"][data-cc-leo-on] #cc-leo-fx { display: block; }
+  html[data-cc-bg][data-cc-theme="leonida"] #cc-leo-scene { display: none; }           /* foto de fundo própria tem prioridade */
+  html.cc-mobile-sharing #cc-leo-scene, html.cc-mobile-sharing #cc-leo-fx { display: none !important; }
+  html.cc-leo-paused #cc-leo-scene *, html.cc-leo-paused #cc-leo-fx * { animation-play-state: paused !important; }
+
+  /* Painéis translúcidos para o cenário aparecer por trás (igual ao fundo personalizado) */
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen { position: relative; z-index: 1; background: transparent; }
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .sidebar,
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .chat-header,
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .channels-bar,
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .chat-input-area {
+    background: rgba(29, 10, 49, 0.62);
+    -webkit-backdrop-filter: blur(10px) saturate(1.25);
+    backdrop-filter: blur(10px) saturate(1.25);
+    border-color: rgba(255, 95, 162, 0.28);
+  }
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .chat-area,
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .chat-messages { background: transparent; }
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen.cc-has-tabbar #clustercord-tabbar {
+    background: rgba(18, 5, 31, 0.74);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .chat-header {
+    box-shadow: 0 1px 0 rgba(255, 95, 162, 0.35), 0 10px 30px -14px rgba(255, 95, 162, 0.55);
+  }
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .msg-author,
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .message-date-separator,
+  html[data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen #typing-indicator { text-shadow: 0 1px 3px rgba(18, 5, 31, 0.95); }
+
+  /* ---------- Cenário ---------- */
+  #cc-leo-scene {
+    position: fixed; left: 0; top: 0; width: 100%; height: var(--leo-h, 100%);
+    z-index: 0; pointer-events: none; overflow: hidden; contain: layout paint size;
+    background: #12051f;
+  }
+  #cc-leo-scene::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(18, 5, 31, 0.5) 0%, rgba(18, 5, 31, 0.2) 45%, rgba(18, 5, 31, 0.45) 100%);
+  }
+  #cc-leo-scene > *, #cc-leo-scene .leo-sea > * { pointer-events: none; }
+
+  .leo-sky { position: absolute; inset: 0; background: linear-gradient(180deg, #1a0838 0%, #3d1670 24%, #9a3aa0 46%, #ff5fa2 62%, #ffb07a 74%, #ff7aa8 100%); }
+  .leo-sky-glow { position: absolute; left: 0; right: 0; top: 0; height: 76%; opacity: 0.4; animation: leo-breathe 12s ease-in-out infinite alternate; }
+  .leo-sky-glow.g1 { background: radial-gradient(ellipse at 62% 100%, rgba(255, 154, 60, 0.75), transparent 62%); }
+  .leo-sky-glow.g2 { background: radial-gradient(ellipse at 20% 80%, rgba(178, 75, 243, 0.6), transparent 60%); animation-duration: 17s; animation-direction: alternate-reverse; }
+
+  .leo-stars { position: absolute; left: 0; right: 0; top: 0; height: 46%; }
+  .leo-star { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: 0.2; animation: leo-twinkle var(--d) ease-in-out infinite; animation-delay: var(--dl); }
+
+  .leo-sun { position: absolute; left: 62%; top: calc(72% - 26vmin); width: 30vmin; height: 30vmin; margin-left: -15vmin; animation: leo-bob 9s ease-in-out infinite alternate; }
+  .leo-sun::before { content: ''; position: absolute; inset: -55%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 120, 150, 0.7) 0%, rgba(255, 95, 162, 0.3) 38%, transparent 68%); animation: leo-breathe 6s ease-in-out infinite alternate; }
+  .leo-sun i {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: linear-gradient(180deg, #fff0a8 0%, #ffd166 24%, #ff8a4c 54%, #ff3f8e 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 52%, transparent 52%, transparent 56%, #000 56%, #000 62%, transparent 62%, transparent 67%, #000 67%, #000 74%, transparent 74%, transparent 80%, #000 80%, #000 87%, transparent 87%, transparent 93%, #000 93%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 52%, transparent 52%, transparent 56%, #000 56%, #000 62%, transparent 62%, transparent 67%, #000 67%, #000 74%, transparent 74%, transparent 80%, #000 80%, #000 87%, transparent 87%, transparent 93%, #000 93%);
+  }
+
+  .leo-cloud {
+    position: absolute; left: -45vw; top: var(--y); width: var(--w, 38vw); height: 10vh; opacity: 0.85;
+    background: radial-gradient(ellipse at 30% 60%, rgba(255, 170, 200, 0.55), transparent 62%), radial-gradient(ellipse at 66% 45%, rgba(255, 140, 190, 0.5), transparent 60%);
+    animation: leo-drift var(--d) linear infinite; animation-delay: var(--dl); will-change: transform;
+  }
+
+  .leo-bird { position: absolute; left: -60px; top: var(--y); width: calc(34px * var(--sc)); height: calc(18px * var(--sc)); animation: leo-fly var(--d) linear infinite; animation-delay: var(--dl); will-change: transform; }
+  .leo-bird svg { width: 100%; height: 100%; transform-origin: 50% 70%; animation: leo-flap 0.55s ease-in-out infinite alternate; }
+  .leo-bird path { fill: #220a3d; }
+
+  .leo-plane { position: absolute; left: -520px; top: 11%; display: flex; align-items: center; animation: leo-plane 56s linear infinite; animation-delay: -14s; will-change: transform; }
+  .leo-plane .leo-banner { padding: 4px 14px; border-radius: 3px; background: rgba(255, 244, 250, 0.92); color: #d4146e; font: 800 12px/1 system-ui, sans-serif; letter-spacing: 0.12em; white-space: nowrap; box-shadow: 0 0 14px rgba(255, 95, 162, 0.55); }
+  .leo-plane .leo-rope { width: 26px; height: 1px; background: rgba(34, 10, 61, 0.7); }
+  .leo-plane svg { width: 84px; height: 28px; display: block; }
+  .leo-plane svg path { fill: #220a3d; }
+  .leo-plane i { position: absolute; right: 9px; top: 7px; width: 4px; height: 4px; border-radius: 50%; background: #ff3b5c; box-shadow: 0 0 9px 2px #ff3b5c; animation: leo-blink 1.1s steps(1) infinite; }
+
+  .leo-city { position: absolute; left: 0; width: 100%; top: calc(72% - var(--ch)); height: var(--ch); }
+  .leo-city svg { display: block; width: 100%; height: 100%; }
+  .leo-city.far { --ch: 17vh; opacity: 0.8; }
+  .leo-city.near { --ch: 11vh; }
+  .leo-win.a { animation: leo-win 5s ease-in-out infinite alternate; }
+  .leo-win.b { animation: leo-win 7s ease-in-out infinite alternate-reverse; }
+  .leo-beacon { fill: #ff3b5c; animation: leo-blink 1.6s steps(1) infinite; }
+
+  .leo-sea { position: absolute; left: 0; right: 0; top: 72%; bottom: 0; overflow: hidden; background: linear-gradient(180deg, #ff8aa8 0%, #c4488f 12%, #6a2a9c 40%, #2a0f4f 75%, #14062a 100%); }
+  .leo-reflect {
+    position: absolute; left: 62%; width: 26vmin; margin-left: -13vmin; top: 0; height: 62%;
+    background: repeating-linear-gradient(180deg, rgba(255, 225, 160, 0.9) 0, rgba(255, 225, 160, 0.9) 3px, transparent 3px, transparent 9px);
+    clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000, transparent); mask-image: linear-gradient(180deg, #000, transparent);
+    transform-origin: 50% 0; animation: leo-shimmer 3.2s ease-in-out infinite alternate;
+  }
+  .leo-wave {
+    position: absolute; left: 0; width: 200%; height: 16%; top: var(--t); opacity: var(--o);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 40' preserveAspectRatio='none'%3E%3Cpath d='M0 20 Q50 0 100 20 T200 20 T300 20 T400 20 V40 H0Z' fill='%23ff8ac0'/%3E%3C/svg%3E");
+    background-repeat: repeat-x; background-size: 50% 100%;
+    animation: leo-wave var(--d) linear infinite; will-change: transform;
+  }
+  .leo-wave.w1 { --t: 6%;  --o: 0.2;  --d: 16s; }
+  .leo-wave.w2 { --t: 30%; --o: 0.16; --d: 11s; animation-direction: reverse; }
+  .leo-wave.w3 { --t: 56%; --o: 0.14; --d: 7s; }
+  .leo-glint { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: 2px; border-radius: 2px; background: #ffe3f1; opacity: 0; animation: leo-glint var(--d) ease-in-out infinite; animation-delay: var(--dl); }
+
+  .leo-boat { position: absolute; left: -22vw; top: 24%; width: 56px; height: 18px; animation: leo-boat 30s linear infinite; animation-delay: -9s; will-change: transform; }
+  .leo-boat .hull { position: absolute; bottom: 0; left: 0; width: 56px; height: 9px; background: #fff0f6; clip-path: polygon(0 0, 100% 0, 88% 100%, 8% 100%); }
+  .leo-boat .cab { position: absolute; bottom: 9px; left: 16px; width: 20px; height: 8px; background: #ff5fa2; clip-path: polygon(0 100%, 18% 0, 82% 0, 100% 100%); }
+  .leo-boat .wake { position: absolute; bottom: 0; right: 100%; width: 110px; height: 7px; background: linear-gradient(270deg, rgba(255, 255, 255, 0.6), transparent); clip-path: polygon(100% 0, 0 60%, 100% 100%); }
+
+  .leo-palm { position: absolute; bottom: 0; width: min(34vw, 300px); height: min(80%, 560px); transform-origin: 50% 100%; animation: leo-sway 7s ease-in-out infinite alternate; will-change: transform; }
+  .leo-palm.l { left: -2vw; }
+  .leo-palm.r { right: -2vw; animation-duration: 8.5s; animation-delay: -3s; }
+  .leo-palm.r svg { transform: scaleX(-1); }
+  .leo-palm.s { width: min(20vw, 190px); height: min(52%, 360px); opacity: 0.8; }
+  .leo-palm.s.l { left: 17vw; animation-duration: 9.5s; }
+  .leo-palm.s.r { right: 16vw; animation-duration: 10.5s; }
+  .leo-palm svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .leo-frond { animation: leo-frond 3.8s ease-in-out infinite alternate; }
+
+  .leo-ember { position: absolute; bottom: -12px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: var(--c); box-shadow: 0 0 8px 1px var(--c); opacity: 0; animation: leo-rise var(--d) linear infinite; animation-delay: var(--dl); }
+
+  /* ---------- Por cima do app (só decorativo, não bloqueia toques) ---------- */
+  #cc-leo-fx { position: fixed; inset: 0; z-index: 9990; pointer-events: none; overflow: hidden; contain: strict; }
+  .leo-neonbar { position: absolute; top: 0; left: 0; right: 0; height: 3px; overflow: hidden; opacity: 0.9; }
+  .leo-neonbar i { display: block; width: 200%; height: 100%; background: linear-gradient(90deg, #ff9a3c 0%, #ff5fa2 12.5%, #b24bf3 25%, #2fe6d0 37.5%, #ff9a3c 50%, #ff5fa2 62.5%, #b24bf3 75%, #2fe6d0 87.5%, #ff9a3c 100%); animation: leo-bar 9s linear infinite; }
+  .leo-petal { position: absolute; top: -24px; left: var(--x); width: var(--s); height: calc(var(--s) * 1.2); border-radius: 80% 0 80% 0; background: linear-gradient(135deg, #ff9bd0, #ff3f8e); opacity: 0; animation: leo-fall var(--d) linear infinite; animation-delay: var(--dl); }
+  .leo-spark { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 14px; background: linear-gradient(135deg, #fff, #ff9bd0); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); opacity: 0; animation: leo-spark var(--d) ease-in-out infinite; animation-delay: var(--dl); }
+
+  /* ---------- Animações (somente transform/opacity: leves para a GPU) ---------- */
+  @keyframes leo-breathe { from { opacity: 0.25; } to { opacity: 0.75; } }
+  @keyframes leo-twinkle { 0%, 100% { opacity: 0.15; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.25); } }
+  @keyframes leo-bob { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 7px, 0); } }
+  @keyframes leo-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(155vw, 0, 0); } }
+  @keyframes leo-fly { 0% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(58vw, -3vh, 0); } 100% { transform: translate3d(118vw, 2vh, 0); } }
+  @keyframes leo-flap { from { transform: scaleY(1); } to { transform: scaleY(0.35); } }
+  @keyframes leo-plane { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(100vw + 560px), 0, 0); } }
+  @keyframes leo-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0.1; } }
+  @keyframes leo-win { from { opacity: 0.2; } to { opacity: 1; } }
+  @keyframes leo-shimmer { from { transform: scaleX(0.85); opacity: 0.6; } to { transform: scaleX(1.12); opacity: 0.95; } }
+  @keyframes leo-wave { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+  @keyframes leo-glint { 0%, 100% { opacity: 0; transform: scaleX(0.4); } 50% { opacity: 0.9; transform: scaleX(1); } }
+  @keyframes leo-boat { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(150vw, 0, 0); } }
+  @keyframes leo-sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.8deg); } }
+  @keyframes leo-frond { from { transform: rotate(-3.2deg); } to { transform: rotate(3.2deg); } }
+  @keyframes leo-rise { 0% { transform: translate3d(0, 0, 0); opacity: 0; } 10% { opacity: 0.95; } 85% { opacity: 0.5; } 100% { transform: translate3d(var(--dx), -108vh, 0); opacity: 0; } }
+  @keyframes leo-bar { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+  @keyframes leo-fall {
+    0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+    8%   { opacity: 0.75; }
+    25%  { transform: translate3d(var(--dx), 25vh, 0) rotate(120deg); }
+    50%  { transform: translate3d(calc(var(--dx) * -0.5), 52vh, 0) rotate(250deg); }
+    75%  { transform: translate3d(var(--dx), 78vh, 0) rotate(400deg); opacity: 0.7; }
+    100% { transform: translate3d(calc(var(--dx) * -0.3), 112vh, 0) rotate(540deg); opacity: 0; }
+  }
+  @keyframes leo-spark { 0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); } 50% { opacity: 0.95; transform: scale(1) rotate(45deg); } }
+
+  /* ---------- Otimização para celular / APK (o JS só liga estes atributos em aparelhos móveis) ---------- */
+  html[data-cc-leo-mobile][data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .sidebar,
+  html[data-cc-leo-mobile][data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .chat-header,
+  html[data-cc-leo-mobile][data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .channels-bar,
+  html[data-cc-leo-mobile][data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen .chat-input-area,
+  html[data-cc-leo-mobile][data-cc-theme="leonida"][data-cc-leo-on]:not([data-cc-bg]) #app-screen.cc-has-tabbar #clustercord-tabbar {
+    background: rgba(24, 8, 40, 0.86);
+    -webkit-backdrop-filter: none; backdrop-filter: none;          /* desfoque de vidro é o efeito mais pesado no celular */
+  }
+  html[data-cc-leo-mobile] #cc-leo-scene::after { background: linear-gradient(180deg, rgba(18, 5, 31, 0.6) 0%, rgba(18, 5, 31, 0.32) 45%, rgba(18, 5, 31, 0.55) 100%); }
+  html[data-cc-leo-mobile] .leo-palm { width: 44vw; }
+  html[data-cc-leo-mobile] .leo-sun { left: 58%; }
+  html[data-cc-leo-mobile] .leo-reflect { left: 58%; }
+  html[data-cc-leo-lite] .leo-frond, html[data-cc-leo-lite] .leo-sky-glow.g2, html[data-cc-leo-lite] .leo-sun::before { animation: none; }
+  html[data-cc-leo-lite] .leo-palm { animation-duration: 12s; }
+</style>
+
+<script id="clustercord-leonida-theme-js">
+(() => {
+  'use strict';
+
+  const THEME = 'leonida';
+  const root = document.documentElement;
+  const appScreen = document.getElementById('app-screen');
+
+  let scene = null;
+  let fx = null;
+  let builtKey = '';
+  let lastW = 0;
+  let maxH = 0;
+
+  /* ---------- Aparelho: celular/APK usa a versão otimizada; PC / .exe usa a completa ---------- */
+  function isMobile() {
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+      (navigator.maxTouchPoints > 1 && window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
+  }
+  function levelNow() {
+    if (!isMobile()) return 'full';
+    const weak = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
+      (navigator.deviceMemory && navigator.deviceMemory <= 2);
+    return weak ? 'lite' : 'mobile';
+  }
+  const CFG = {
+    full:   { stars: 46, clouds: 4, birds: 6, plane: true,  boat: true,  smallPalms: true,  waves: 3, glints: 16, embers: 34, petals: 14, sparks: 6, winSkip: 0.72, farW: 1600, nearW: 1600 },
+    mobile: { stars: 22, clouds: 3, birds: 3, plane: false, boat: false, smallPalms: false, waves: 2, glints: 6,  embers: 14, petals: 6,  sparks: 0, winSkip: 0.86, farW: 520,  nearW: 520 },
+    lite:   { stars: 12, clouds: 2, birds: 2, plane: false, boat: false, smallPalms: false, waves: 1, glints: 3,  embers: 7,  petals: 3,  sparks: 0, winSkip: 0.93, farW: 420,  nearW: 420 }
+  };
+
+  /* ---------- Utilidades ---------- */
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const f1 = (n) => n.toFixed(1);
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function repeat(n, fn) { let s = ''; for (let i = 0; i < n; i++) s += fn(i); return s; }
+
+  /* ---------- Skyline (SVG gerado; fixo, só as janelas piscam) ---------- */
+  function citySvg(id, W, H, o) {
+    const r = mulberry32(o.seed);
+    const colors = ['#ffd166', '#ff7ab8', '#5ff5e3', '#ffe9a8'];
+    let rects = '', winA = '', winB = '', beacons = '';
+    let x = 0, n = 0;
+    while (x < W) {
+      const w = o.minW + r() * (o.maxW - o.minW);
+      const h = H * (o.minH + r() * (o.maxH - o.minH));
+      const y = H - h;
+      rects += '<rect x="' + f1(x) + '" y="' + f1(y) + '" width="' + f1(w + 1) + '" height="' + f1(h) + '"/>';
+      if (r() > 0.8) {
+        const ax = x + w / 2, ah = H * 0.12;
+        rects += '<rect x="' + f1(ax - 1) + '" y="' + f1(y - ah) + '" width="2" height="' + f1(ah) + '"/>';
+        if (o.windows) beacons += '<circle class="leo-beacon" cx="' + f1(ax) + '" cy="' + f1(y - ah) + '" r="2.4" style="animation-delay:' + f1(-r() * 1.6) + 's"/>';
+      }
+      if (o.windows) {
+        for (let wy = y + 9; wy < H - 6; wy += 10) {
+          for (let wx = x + 4; wx < x + w - 5; wx += 8) {
+            if (r() > o.skip) {
+              const rect = '<rect x="' + f1(wx) + '" y="' + f1(wy) + '" width="3" height="4" fill="' + colors[Math.floor(r() * colors.length)] + '"/>';
+              if (r() > 0.5) winA += rect; else winB += rect;
+            }
+          }
+        }
+      }
+      x += w; n++;
+    }
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' +
+      '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + o.top + '"/><stop offset="1" stop-color="' + o.bottom + '"/></linearGradient></defs>' +
+      '<g fill="url(#' + id + ')">' + rects + '</g>' +
+      (o.windows ? '<g class="leo-win a">' + winA + '</g><g class="leo-win b">' + winB + '</g>' + beacons : '') +
+      '</svg>';
+  }
+
+  /* ---------- Palmeira (SVG gerado; folhas balançam uma a uma) ---------- */
+  function palmSvg(fill, rim) {
+    const cx = 118, cy = 118;
+    const tpl = [[0, 0], [26, -36], [64, -40], [102, -8], [66, -24], [30, -12], [0, 7]];
+    function frond(theta, idx) {
+      const left = theta < -90 || theta > 90;
+      const droop = 38 * Math.abs(Math.cos(theta * Math.PI / 180));
+      const rot = (left ? theta + 180 : theta) * Math.PI / 180;
+      const c = Math.cos(rot), s = Math.sin(rot);
+      const pts = tpl.map((p, i) => {
+        let px = p[0], py = p[1];
+        if (i === 3) py += droop; else if (i === 2) py += droop * 0.4; else if (i === 4) py += droop * 0.75; else if (i === 5) py += droop * 0.35;
+        if (left) px = -px;
+        return [cx + px * c - py * s, cy + px * s + py * c];
+      }).map(p => f1(p[0]) + ',' + f1(p[1]));
+      return '<path class="leo-frond" style="transform-origin:' + cx + 'px ' + cy + 'px;animation-delay:' + f1(-idx * 0.7) + 's;animation-duration:' + f1(3.4 + idx * 0.28) + 's" d="M' + pts[0] + ' C' + pts[1] + ' ' + pts[2] + ' ' + pts[3] + ' C' + pts[4] + ' ' + pts[5] + ' ' + pts[6] + ' Z"/>';
+    }
+    const angles = [-20, -48, -76, -90, -104, -132, -160, 10, -190];
+    return '<svg viewBox="0 0 200 400" preserveAspectRatio="xMidYMax meet" aria-hidden="true">' +
+      '<g fill="' + fill + '" stroke="' + rim + '" stroke-width="1.2" stroke-linejoin="round">' +
+      '<path d="M96,400 C92,320 100,230 116,126 L126,128 C112,236 108,320 112,400 Z"/>' +
+      angles.map(frond).join('') +
+      '<circle cx="114" cy="134" r="5"/><circle cx="123" cy="136" r="5"/><circle cx="118" cy="142" r="5"/>' +
+      '</g></svg>';
+  }
+
+  /* ---------- Montagem ---------- */
+  function buildScene(level) {
+    const c = CFG[level];
+    const BIRD = '<svg viewBox="0 0 36 18"><path d="M1 12 Q9 -1 18 10 Q27 -1 35 12 Q27 6 18 14 Q9 6 1 12Z"/></svg>';
+    const PLANE = '<svg viewBox="0 0 84 28"><path d="M3 15 L58 13 Q78 13 83 16 Q78 19 58 19 L3 19Z"/><path d="M32 14 L20 3 L28 3 L46 14Z"/><path d="M32 18 L20 27 L28 27 L46 18Z"/><path d="M4 15 L1 6 L8 6 L12 15Z"/></svg>';
+    const emberCols = ['#ff5fa2', '#ff9a3c', '#2fe6d0', '#ffd166'];
+
+    const stars = repeat(c.stars, () => '<i class="leo-star" style="--x:' + f1(rnd(0, 100)) + '%;--y:' + f1(rnd(0, 92)) + '%;--s:' + f1(rnd(1, 2.6)) + 'px;--d:' + f1(rnd(2.5, 6)) + 's;--dl:' + f1(-rnd(0, 6)) + 's"></i>');
+    const cloudTops = ['8%', '19%', '30%', '13%'];
+    const clouds = repeat(c.clouds, (i) => '<i class="leo-cloud" style="--y:' + cloudTops[i % 4] + ';--w:' + f1(rnd(30, 46)) + 'vw;--d:' + f1(rnd(70, 120)) + 's;--dl:' + f1(-rnd(0, 110)) + 's"></i>');
+    const birds = repeat(c.birds, () => '<div class="leo-bird" style="--y:' + f1(rnd(10, 42)) + '%;--d:' + f1(rnd(22, 40)) + 's;--dl:' + f1(-rnd(0, 36)) + 's;--sc:' + f1(rnd(0.7, 1.4)) + '">' + BIRD + '</div>');
+    const plane = c.plane ? '<div class="leo-plane"><span class="leo-banner">BEM-VINDO A LEONIDA</span><span class="leo-rope"></span>' + PLANE + '<i></i></div>' : '';
+
+    const cityFar = '<div class="leo-city far">' + citySvg('leoGf', c.farW, 200, { seed: 7, minW: c.farW / 55, maxW: c.farW / 24, minH: 0.35, maxH: 0.8, top: '#8a3d9e', bottom: '#4b1f7a', windows: false, skip: 1 }) + '</div>';
+    const cityNear = '<div class="leo-city near">' + citySvg('leoGn', c.nearW, 200, { seed: 21, minW: c.nearW / 48, maxW: c.nearW / 20, minH: 0.3, maxH: 0.95, top: '#2f1155', bottom: '#150625', windows: true, skip: c.winSkip }) + '</div>';
+
+    const waves = repeat(c.waves, (i) => '<i class="leo-wave w' + (i + 1) + '"></i>');
+    const glints = repeat(c.glints, () => '<i class="leo-glint" style="--x:' + f1(rnd(2, 96)) + '%;--y:' + f1(rnd(4, 92)) + '%;--w:' + Math.round(rnd(10, 26)) + 'px;--d:' + f1(rnd(2, 5)) + 's;--dl:' + f1(-rnd(0, 5)) + 's"></i>');
+    const boat = c.boat ? '<div class="leo-boat"><i class="wake"></i><i class="hull"></i><i class="cab"></i></div>' : '';
+    const sea = '<div class="leo-sea"><div class="leo-reflect"></div>' + waves + glints + boat + '</div>';
+
+    const palmBig = palmSvg('#150523', 'rgba(255,120,170,.5)');
+    let palms = '<div class="leo-palm l">' + palmBig + '</div><div class="leo-palm r">' + palmBig + '</div>';
+    if (c.smallPalms) {
+      const palmSmall = palmSvg('#2a0f45', 'rgba(255,150,190,.4)');
+      palms = '<div class="leo-palm s l">' + palmSmall + '</div><div class="leo-palm s r">' + palmSmall + '</div>' + palms;
+    }
+
+    const embers = repeat(c.embers, () => {
+      const col = pick(emberCols);
+      return '<i class="leo-ember" style="--x:' + f1(rnd(0, 100)) + '%;--s:' + f1(rnd(2, 5.5)) + 'px;--c:' + col + ';--d:' + f1(rnd(9, 20)) + 's;--dl:' + f1(-rnd(0, 20)) + 's;--dx:' + Math.round(rnd(-60, 60)) + 'px"></i>';
+    });
+
+    scene = document.createElement('div');
+    scene.id = 'cc-leo-scene';
+    scene.setAttribute('aria-hidden', 'true');
+    scene.innerHTML = '<div class="leo-sky"></div><div class="leo-sky-glow g1"></div><div class="leo-sky-glow g2"></div>' +
+      '<div class="leo-stars">' + stars + '</div><div class="leo-sun"><i></i></div>' +
+      clouds + birds + plane + cityFar + cityNear + sea + palms + embers;
+
+    const petals = repeat(c.petals, () => '<i class="leo-petal" style="--x:' + f1(rnd(0, 100)) + '%;--s:' + f1(rnd(9, 16)) + 'px;--d:' + f1(rnd(11, 20)) + 's;--dl:' + f1(-rnd(0, 20)) + 's;--dx:' + Math.round(rnd(-70, 70)) + 'px"></i>');
+    const sparks = repeat(c.sparks, () => '<i class="leo-spark" style="--x:' + f1(rnd(3, 96)) + '%;--y:' + f1(rnd(6, 90)) + '%;--d:' + f1(rnd(3, 6)) + 's;--dl:' + f1(-rnd(0, 6)) + 's"></i>');
+    fx = document.createElement('div');
+    fx.id = 'cc-leo-fx';
+    fx.setAttribute('aria-hidden', 'true');
+    fx.innerHTML = '<div class="leo-neonbar"><i></i></div>' + petals + sparks;
+
+    document.body.insertBefore(scene, document.body.firstChild);
+    document.body.appendChild(fx);
+  }
+
+  function destroyScene() {
+    if (scene) scene.remove();
+    if (fx) fx.remove();
+    scene = fx = null;
+    builtKey = '';
+    root.removeAttribute('data-cc-leo-mobile');
+    root.removeAttribute('data-cc-leo-lite');
+  }
+
+  /* No celular o teclado muda a altura da janela: o cenário guarda a maior altura vista para não "esticar" a cada tecla. */
+  function fitHeight(level) {
+    if (!scene) return;
+    if (level === 'full') { scene.style.removeProperty('--leo-h'); return; }
+    const w = window.innerWidth, h = window.innerHeight;
+    if (w !== lastW) { lastW = w; maxH = 0; }
+    maxH = Math.max(maxH, h);
+    scene.style.setProperty('--leo-h', maxH + 'px');
+  }
+
+  function wantedNow() {
+    return root.getAttribute('data-cc-theme') === THEME && !!appScreen && !appScreen.classList.contains('hidden');
+  }
+
+  function update() {
+    if (!wantedNow()) {
+      root.removeAttribute('data-cc-leo-on');
+      destroyScene();
+      return;
+    }
+    const level = levelNow();
+    if (!scene || builtKey !== level) {
+      destroyScene();
+      buildScene(level);
+      builtKey = level;
+      if (level !== 'full') root.setAttribute('data-cc-leo-mobile', '1');
+      if (level === 'lite') root.setAttribute('data-cc-leo-lite', '1');
+    }
+    fitHeight(level);
+    root.setAttribute('data-cc-leo-on', '1');
+  }
+
+  /* ---------- Gatilhos ---------- */
+  if (window.MutationObserver) {
+    new MutationObserver(update).observe(root, { attributes: true, attributeFilter: ['data-cc-theme'] });
+    if (appScreen) new MutationObserver(update).observe(appScreen, { attributes: true, attributeFilter: ['class'] });
+  }
+  window.addEventListener('resize', () => { if (scene) fitHeight(builtKey); });
+  window.addEventListener('orientationchange', () => { if (scene) setTimeout(() => fitHeight(builtKey), 250); });
+  // Aba oculta / app em segundo plano: pausa tudo (economiza bateria e CPU).
+  document.addEventListener('visibilitychange', () => root.classList.toggle('cc-leo-paused', document.hidden));
+
+  update();
 })();
 </script>
 
