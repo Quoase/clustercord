@@ -2801,6 +2801,7 @@
         if (!snap.exists()) return;
         const data = snap.data();
         usersCache[nick] = data;
+        try { window.dispatchEvent(new CustomEvent('clustercord-user-updated', { detail: { nick } })); } catch (e) { /* ignora */ }
 
         const selector = `[data-clustercord-avatar-nick="${CSS.escape(nick)}"]`;
         document.querySelectorAll(selector).forEach((host) => {
@@ -4490,6 +4491,24 @@
       presenceSendLocalAt = Date.now();
       presenceRetryAt = 0;
       presenceFailures = 0;
+    };
+
+    // ===== Atividade (V5.7) - ADITIVO: "Jogando X há ..." =====
+    // Grava no PRÓPRIO perfil: activityName, activityDetails e activityStartedAt (horário do servidor).
+    // act = null limpa. act.keepStart = true muda só o detalhe sem zerar o cronômetro.
+    window.__clustercordClockOffset = () => presenceClockOffset;
+    window.__clustercordSetActivity = async (act) => {
+      if (!currentUser || !authenticatedUid) throw new Error('sem-sessao');
+      const name = act && typeof act.name === 'string' ? act.name.trim().slice(0, 40) : '';
+      const ref = doc(db, "users", currentUser);
+      if (!name) {
+        await updateDoc(ref, { activityName: null, activityDetails: null, activityStartedAt: null });
+        return;
+      }
+      const details = typeof act.details === 'string' ? act.details.trim().slice(0, 60) : '';
+      const fields = { activityName: name, activityDetails: details };
+      if (!act.keepStart) fields.activityStartedAt = serverTimestamp();
+      await updateDoc(ref, fields);
     };
 
 
@@ -16316,5 +16335,508 @@
   setInterval(() => { if (!overlay.classList.contains('hidden')) refresh(); }, 2000);
 
   refresh();
+})();
+</script>
+
+<!-- ============================================================================
+     V5.7 (ADITIVO) - Atividade ("Jogando X há ...", estilo Discord).
+     Nada acima foi removido. Este bloco só ACRESCENTA:
+       • campo "Atividade" em Personalizar Perfil (escolher/digitar o jogo, detalhe opcional,
+         começar e parar) com pré-visualização do cartão;
+       • linha "🎮 Jogando X · há 12 min" na lista de conversas e embaixo do seu nome;
+       • selo "Jogando X · há ..." no cabeçalho da conversa;
+       • cartão estilo Discord (ícone, jogo, detalhe, cronômetro) no painel de perfil e
+         na prévia "Como os outros veem seu perfil";
+       • API window.__clustercordActivity (set / clear / current) para o app do PC (.exe)
+         detectar o jogo automaticamente.
+     A atividade só aparece para os outros enquanto a pessoa estiver Online (e com a presença ligada).
+     ============================================================================ -->
+<style id="clustercord-activity-v57">
+  /* ---------- Linha na lista de conversas / embaixo do seu nome ---------- */
+  .user-info.cc-has-act .user-bio { display: none !important; }
+  .cc-act-line {
+    display: flex; align-items: center; gap: 0.3rem; min-width: 0; margin-top: 1px;
+    font-size: 0.74rem; line-height: 1.25; color: var(--text-muted, #8e9297);
+    white-space: nowrap; overflow: hidden;
+  }
+  .cc-act-line .cc-act-ico { flex: 0 0 auto; font-size: 0.8rem; }
+  .cc-act-line .cc-act-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .cc-act-line .cc-act-txt b { color: var(--text-main, #fff); font-weight: 700; }
+  .cc-act-line .cc-act-time { flex: 0 0 auto; opacity: 0.85; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Selo no cabeçalho da conversa ---------- */
+  .cc-act-pill {
+    display: inline-flex; align-items: center; gap: 0.35rem; max-width: min(56vw, 340px);
+    margin-left: 0.5rem; padding: 0.12rem 0.6rem; border-radius: 999px; vertical-align: middle;
+    font-size: 0.72rem; font-weight: 700; white-space: nowrap; overflow: hidden;
+    color: var(--text-main, #fff);
+    background: rgba(139, 92, 246, 0.18);
+    background: color-mix(in srgb, var(--accent-blue, #8b5cf6) 20%, transparent);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    border: 1px solid color-mix(in srgb, var(--accent-blue, #8b5cf6) 45%, transparent);
+  }
+  .cc-act-pill .cc-act-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .cc-act-pill .cc-act-time { flex: 0 0 auto; opacity: 0.8; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Cartão estilo Discord ---------- */
+  .cc-act-card {
+    margin: 0.9rem 0 0.3rem; padding: 0.8rem 0.9rem; border-radius: 12px; text-align: left;
+    background: var(--bg-input, #1e1f26); border: 1px solid var(--border-color, #2a2c36);
+  }
+  .cc-act-card-label {
+    display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.6rem;
+    font-size: 0.66rem; font-weight: 800; letter-spacing: 0.09em; color: var(--text-muted, #8e9297);
+  }
+  .cc-act-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #23d160; animation: cc-act-pulse 2s ease-out infinite; }
+  @keyframes cc-act-pulse { 0% { box-shadow: 0 0 0 0 rgba(35, 209, 96, 0.6); } 70%, 100% { box-shadow: 0 0 0 8px rgba(35, 209, 96, 0); } }
+  .cc-act-card-row { display: flex; align-items: center; gap: 0.8rem; }
+  .cc-act-card-icon {
+    flex: 0 0 auto; width: 58px; height: 58px; border-radius: 13px; font-size: 1.9rem;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  }
+  .cc-act-card-info { flex: 1; min-width: 0; }
+  .cc-act-card-name { font-weight: 800; font-size: 0.96rem; color: var(--text-main, #fff); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cc-act-card-details { margin-top: 1px; font-size: 0.8rem; color: var(--text-muted, #8e9297); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cc-act-card-time { margin-top: 3px; font-size: 0.78rem; font-weight: 700; color: #4ade80; font-variant-numeric: tabular-nums; }
+  .cc-act-card-note { margin-top: 0.55rem; font-size: 0.72rem; line-height: 1.35; color: #ffb454; }
+
+  /* ---------- Campo em "Personalizar Perfil" ---------- */
+  #profile-modal .modal { max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+  .cc-act-setting {
+    margin: 0.4rem 0 1rem; padding: 0.85rem 0.9rem; border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03);
+  }
+  .cc-act-setting-title b { display: block; font-size: 0.92rem; }
+  .cc-act-setting-title span { display: block; margin-top: 0.2rem; font-size: 0.76rem; line-height: 1.35; color: var(--text-muted, #8e9297); }
+  .cc-act-empty { margin-top: 0.7rem; font-size: 0.78rem; color: var(--text-muted, #8e9297); }
+  .cc-act-setting .cc-act-card { margin-top: 0.7rem; }
+  .cc-act-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.75rem 0 0.6rem; }
+  .cc-act-chip {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.3rem 0.65rem; border-radius: 999px;
+    border: 1px solid var(--border-color, #2a2c36); background: var(--bg-input, #1e1f26); color: var(--text-main, #fff);
+    font: inherit; font-size: 0.76rem; font-weight: 600; cursor: pointer; touch-action: manipulation;
+  }
+  .cc-act-chip:hover { border-color: var(--accent-blue, #8b5cf6); }
+  .cc-act-setting .input-group { margin-bottom: 0.6rem; }
+  .cc-act-btns { display: flex; gap: 0.5rem; align-items: stretch; }
+  .cc-act-btns .btn-main { flex: 1; margin: 0; }
+  .cc-act-btns .btn-small { flex: 0 0 auto; }
+  .cc-act-btns button:disabled { opacity: 0.55; cursor: default; }
+  .cc-act-msg { min-height: 1em; margin-top: 0.5rem; font-size: 0.74rem; line-height: 1.35; color: var(--text-muted, #8e9297); }
+  .cc-act-msg.ok { color: #4ade80; }
+  .cc-act-msg.err { color: #ff7a7a; }
+
+  @media (prefers-reduced-motion: reduce) and (min-width: 100000px) { .cc-act-live-dot { animation: none; } }
+</style>
+
+<script id="clustercord-activity-v57-js">
+(() => {
+  'use strict';
+
+  const app = document.getElementById('app-screen');
+  if (!app) return;
+
+  const MAX_AGE_MS = 12 * 60 * 60 * 1000;   // atividade com mais de 12 h some para os outros (parece esquecida)
+  const STALE_MS = 5 * 60 * 1000;           // ao abrir o site, atividade de uma sessão antiga é limpa
+
+  /* ---------- Jogos conhecidos (ícone + cor); qualquer outro nome usa o 🎮 padrão ---------- */
+  const PRESETS = [
+    { name: 'Minecraft',         icon: '⛏️', c: ['#4caf50', '#2e7d32'], re: /minecraft/ },
+    { name: 'GTA',               icon: '🌴', c: ['#ff9a3c', '#ff3f8e'], re: /\bgta\b|grand theft/ },
+    { name: 'Roblox',            icon: '🧱', c: ['#ff5a5f', '#c62828'], re: /roblox/ },
+    { name: 'Fortnite',          icon: '🪂', c: ['#8b5cf6', '#3b82f6'], re: /fortnite/ },
+    { name: 'Valorant',          icon: '🎯', c: ['#ff4655', '#9b1c2c'], re: /valorant/ },
+    { name: 'League of Legends', icon: '⚔️', c: ['#c8a24a', '#1e3a8a'], re: /league of legends|\blol\b/ },
+    { name: 'Counter-Strike 2',  icon: '🔫', c: ['#f59e0b', '#78350f'], re: /counter|\bcs ?2\b|\bcs:? ?go\b/ },
+    { name: 'Free Fire',         icon: '🔥', c: ['#ff9800', '#e53935'], re: /free ?fire/ },
+    { name: 'Among Us',          icon: '👾', c: ['#ef4444', '#7f1d1d'], re: /among us/ },
+    { name: 'EA FC',             icon: '⚽', c: ['#22c55e', '#065f46'], re: /\bea fc\b|\bfc ?\d{2}\b|fifa/ },
+    { name: 'Rocket League',     icon: '🚗', c: ['#38bdf8', '#1d4ed8'], re: /rocket league/ },
+    { name: 'Call of Duty',      icon: '🪖', c: ['#6b7280', '#111827'], re: /call of duty|\bcod\b|warzone/ },
+    { name: 'Brawl Stars',       icon: '⭐', c: ['#fbbf24', '#d97706'], re: /brawl/ }
+  ];
+  const DEFAULT_LOOK = { icon: '🎮', c: ['#8b5cf6', '#4338ca'] };
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const lookFor = (name) => { const n = norm(name); return PRESETS.find(p => p.re.test(n)) || DEFAULT_LOOK; };
+
+  /* ---------- Dados ---------- */
+  const profiles = () => window.__clustercordUserProfiles || {};
+  const myNick = () => (window.__clustercordUserProfile && window.__clustercordUserProfile.nick) || '';
+  const offset = () => { try { return Number(window.__clustercordClockOffset && window.__clustercordClockOffset()) || 0; } catch (e) { return 0; } };
+  const nowMs = () => Date.now() + offset();
+  const dataOf = (nick) => (nick && nick === myNick()) ? window.__clustercordUserProfile : profiles()[nick];
+  const tsMs = (t) => (t && typeof t.toMillis === 'function') ? t.toMillis() : (typeof t === 'number' ? t : null);
+  const clean = (s, max) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  let staleChecked = false;
+  const localStart = {};   // início "otimista" da minha atividade até o servidor devolver o horário oficial
+
+  function activityOf(nick) {
+    const d = dataOf(nick);
+    if (!d) return null;
+    const name = clean(d.activityName, 40);
+    if (!name) return null;
+    const mine = nick === myNick();
+    if (!mine) {
+      let online = false;
+      try { online = window.__clustercordPresenceOf && window.__clustercordPresenceOf(nick) === 'online'; } catch (e) { online = false; }
+      if (!online) return null;
+    }
+    let start = tsMs(d.activityStartedAt);
+    if (start === null && mine) start = localStart[nick] || nowMs();
+    if (start === null) return null;
+    if (!mine && nowMs() - start > MAX_AGE_MS) return null;
+    start = Math.min(start, nowMs());
+    const look = lookFor(name);
+    return { nick, name, details: clean(d.activityDetails, 60), start, look, hiddenByPresence: mine && !!d.presenceHidden };
+  }
+  const keyOf = (a) => [a.nick, a.name, a.details, a.start, a.hiddenByPresence ? 1 : 0].join('|');
+
+  /* ---------- Tempo ---------- */
+  const pad = (n) => (n < 10 ? '0' + n : String(n));
+  function longTime(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return (h > 0 ? h + ':' + pad(m) : pad(m)) + ':' + pad(sec);
+  }
+  function shortTime(ms) {
+    const m = Math.floor(Math.max(0, ms) / 60000);
+    if (m < 1) return 'agora';
+    if (m < 60) return 'há ' + m + ' min';
+    const h = Math.floor(m / 60), r = m % 60;
+    return 'há ' + h + ' h' + (r ? ' ' + pad(r) + ' min' : '');
+  }
+  const timeText = (el) => {
+    const ms = nowMs() - Number(el.dataset.ccActSince);
+    return el.dataset.ccActFmt === 'long' ? longTime(ms) + ' decorrido' : shortTime(ms);
+  };
+  // Troca só o texto do nó (sem criar mutação de lista), então o cronômetro não dispara reprocessamentos.
+  function setText(el, txt) {
+    const n = el.firstChild;
+    if (n && n.nodeType === 3) { if (n.nodeValue !== txt) n.nodeValue = txt; }
+    else el.textContent = txt;
+  }
+  function tick() {
+    document.querySelectorAll('[data-cc-act-since]').forEach((el) => setText(el, timeText(el)));
+  }
+
+  /* ---------- Construtores de elementos (sempre textContent: nada de HTML vindo de usuário) ---------- */
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function timeSpan(a, cls, fmt) {
+    const t = el('span', cls);
+    t.dataset.ccActSince = String(a.start);
+    t.dataset.ccActFmt = fmt;
+    t.textContent = timeText(t);
+    return t;
+  }
+  function buildLine(a) {
+    const line = el('div', 'cc-act-line');
+    line.title = 'Jogando ' + a.name + (a.details ? ' — ' + a.details : '');
+    line.appendChild(el('span', 'cc-act-ico', a.look.icon));
+    const txt = el('span', 'cc-act-txt');
+    txt.appendChild(document.createTextNode('Jogando '));
+    txt.appendChild(el('b', null, a.name));
+    line.appendChild(txt);
+    const sep = el('span', 'cc-act-time');
+    sep.dataset.ccActSince = String(a.start);
+    sep.dataset.ccActFmt = 'short';
+    sep.textContent = timeText(sep);
+    line.appendChild(sep);
+    return line;
+  }
+  function buildPill(a) {
+    const pill = el('span', 'cc-act-pill');
+    pill.title = 'Jogando ' + a.name + (a.details ? ' — ' + a.details : '');
+    pill.appendChild(el('span', null, a.look.icon));
+    const txt = el('span', 'cc-act-txt');
+    txt.appendChild(document.createTextNode('Jogando '));
+    txt.appendChild(el('b', null, a.name));
+    pill.appendChild(txt);
+    pill.appendChild(timeSpan(a, 'cc-act-time', 'short'));
+    return pill;
+  }
+  function buildCard(a) {
+    const card = el('div', 'cc-act-card');
+    const label = el('div', 'cc-act-card-label');
+    label.appendChild(el('span', 'cc-act-live-dot'));
+    label.appendChild(el('span', null, 'JOGANDO'));
+    card.appendChild(label);
+    const row = el('div', 'cc-act-card-row');
+    const icon = el('div', 'cc-act-card-icon', a.look.icon);
+    icon.style.background = 'linear-gradient(135deg,' + a.look.c[0] + ',' + a.look.c[1] + ')';
+    row.appendChild(icon);
+    const info = el('div', 'cc-act-card-info');
+    info.appendChild(el('div', 'cc-act-card-name', a.name));
+    if (a.details) info.appendChild(el('div', 'cc-act-card-details', a.details));
+    info.appendChild(timeSpan(a, 'cc-act-card-time', 'long'));
+    row.appendChild(info);
+    card.appendChild(row);
+    if (a.hiddenByPresence) card.appendChild(el('div', 'cc-act-card-note', 'Sua presença está desligada: ninguém vê sua atividade.'));
+    return card;
+  }
+
+  // Cria/atualiza/remove um elemento logo depois de `anchor` (só mexe no DOM quando algo mudou).
+  function sync(host, anchor, a, cls, build) {
+    if (!host || !anchor) return false;
+    const cur = host.querySelector(':scope > .' + cls);
+    if (!a) { if (cur) cur.remove(); return false; }
+    const k = keyOf(a);
+    if (cur && cur.dataset.ccActKey === k) return true;
+    const node = build(a);
+    node.dataset.ccActKey = k;
+    if (cur) cur.replaceWith(node); else anchor.insertAdjacentElement('afterend', node);
+    return true;
+  }
+
+  /* ---------- Onde aparece ---------- */
+  const contactList = document.getElementById('contact-list');
+  const myName = document.getElementById('my-name');
+  const activeName = document.getElementById('active-chat-name');
+  const activeSub = document.getElementById('active-chat-sub');
+  const panelHandle = document.getElementById('clustercord-profile-handle');
+
+  function decorateContacts() {
+    if (!contactList) return;
+    contactList.querySelectorAll('.contact-item:not([id^="group-item-"]) .user-name').forEach((nameEl) => {
+      const info = nameEl.parentElement;
+      if (!info) return;
+      const has = sync(info, nameEl, activityOf(nameEl.textContent.trim()), 'cc-act-line', buildLine);
+      info.classList.toggle('cc-has-act', has);
+    });
+  }
+  function decorateMine() {
+    if (!myName || !myName.parentElement) return;
+    const nick = myNick();
+    const has = sync(myName.parentElement, myName, nick ? activityOf(nick) : null, 'cc-act-line', buildLine);
+    myName.parentElement.classList.toggle('cc-has-act', has);
+  }
+  function decorateHeader() {
+    if (!activeName || !activeName.parentElement) return;
+    const host = activeName.parentElement;
+    const name = activeName.textContent.trim();
+    const isGroup = /^Dono:/.test(((activeSub && activeSub.textContent) || '').trim());
+    const a = (!name || name === 'Selecione uma conversa' || isGroup) ? null : activityOf(name);
+    const cur = host.querySelector(':scope > .cc-act-pill');
+    if (!a) { if (cur) cur.remove(); return; }
+    const k = keyOf(a);
+    if (cur && cur.dataset.ccActKey === k) return;
+    const node = buildPill(a);
+    node.dataset.ccActKey = k;
+    if (cur) cur.replaceWith(node); else host.appendChild(node);
+  }
+  function decoratePanel() {
+    const body = document.querySelector('#clustercord-user-profile-panel .clustercord-profile-body');
+    const bio = document.getElementById('clustercord-profile-bio');
+    if (!body || !bio || !panelHandle) return;
+    const nick = panelHandle.textContent.replace(/^@/, '').trim();
+    sync(body, bio, nick ? activityOf(nick) : null, 'cc-act-card', buildCard);
+  }
+  function decoratePreview() {
+    const bio = document.getElementById('cc-pp-bio');
+    const nick = myNick();
+    if (!bio || !bio.parentElement) return;
+    sync(bio.parentElement, bio, nick ? activityOf(nick) : null, 'cc-act-card', buildCard);
+  }
+
+  /* ---------- Escrever (o app principal expõe window.__clustercordSetActivity) ---------- */
+  async function setActivity(name, details) {
+    if (typeof window.__clustercordSetActivity !== 'function') throw new Error('indisponivel');
+    const n = clean(name, 40);
+    if (!n) throw new Error('vazio');
+    const cur = activityOf(myNick());
+    staleChecked = true;                                        // atividade definida agora nunca é "esquecida"
+    const same = !!cur && norm(cur.name) === norm(n);          // mesmo jogo: só muda o detalhe e mantém o cronômetro
+    await window.__clustercordSetActivity({ name: n, details: clean(details, 60), keepStart: same });
+    if (!same) localStart[myNick()] = nowMs();
+    refreshAll();
+  }
+  async function clearActivity() {
+    if (typeof window.__clustercordSetActivity !== 'function') throw new Error('indisponivel');
+    await window.__clustercordSetActivity(null);
+    delete localStart[myNick()];
+    refreshAll();
+  }
+  // Para o app do PC (.exe) detectar o jogo sozinho: window.__clustercordActivity.set('Minecraft', 'Sobrevivência')
+  window.__clustercordActivity = {
+    set: (name, details) => setActivity(name, details),
+    clear: () => clearActivity(),
+    current: () => activityOf(myNick())
+  };
+
+  /* ---------- Campo "Atividade" em Personalizar Perfil ---------- */
+  const profileModal = document.getElementById('profile-modal');
+  const saveButton = document.getElementById('btn-save-profile');
+  let ui = null;
+
+  function buildSettings() {
+    if (!profileModal || !saveButton || ui) return;
+    const box = el('div', 'cc-act-setting');
+    box.id = 'cc-act-setting';
+
+    const title = el('div', 'cc-act-setting-title');
+    title.appendChild(el('b', null, '🎮 Atividade'));
+    title.appendChild(el('span', null, 'Mostre o que você está jogando, igual ao Discord: jogo, detalhe e há quanto tempo. Só aparece para os outros enquanto você estiver Online.'));
+    box.appendChild(title);
+
+    const current = el('div', 'cc-act-current');
+    box.appendChild(current);
+
+    const chips = el('div', 'cc-act-chips');
+    PRESETS.forEach((p) => {
+      const b = el('button', 'cc-act-chip');
+      b.type = 'button';
+      b.dataset.ccActPick = p.name;
+      b.appendChild(el('span', null, p.icon));
+      b.appendChild(document.createTextNode(p.name));
+      chips.appendChild(b);
+    });
+    box.appendChild(chips);
+
+    const g1 = el('div', 'input-group');
+    const l1 = el('label', null, 'Jogo');
+    l1.htmlFor = 'cc-act-name';
+    const nameInput = el('input');
+    nameInput.type = 'text'; nameInput.id = 'cc-act-name'; nameInput.maxLength = 40; nameInput.autocomplete = 'off';
+    nameInput.placeholder = 'Ex: Minecraft';
+    g1.appendChild(l1); g1.appendChild(nameInput);
+    box.appendChild(g1);
+
+    const g2 = el('div', 'input-group');
+    const l2 = el('label', null, 'Detalhe (opcional)');
+    l2.htmlFor = 'cc-act-details';
+    const detailsInput = el('input');
+    detailsInput.type = 'text'; detailsInput.id = 'cc-act-details'; detailsInput.maxLength = 60; detailsInput.autocomplete = 'off';
+    detailsInput.placeholder = 'Ex: Sobrevivência, partida ranqueada...';
+    g2.appendChild(l2); g2.appendChild(detailsInput);
+    box.appendChild(g2);
+
+    const btns = el('div', 'cc-act-btns');
+    const startBtn = el('button', 'btn-main', 'Começar a jogar');
+    startBtn.type = 'button'; startBtn.id = 'cc-act-start';
+    const stopBtn = el('button', 'btn-small btn-secondary', 'Parar');
+    stopBtn.type = 'button'; stopBtn.id = 'cc-act-stop';
+    btns.appendChild(startBtn); btns.appendChild(stopBtn);
+    box.appendChild(btns);
+
+    const msg = el('div', 'cc-act-msg');
+    msg.setAttribute('role', 'status'); msg.setAttribute('aria-live', 'polite');
+    box.appendChild(msg);
+
+    saveButton.insertAdjacentElement('beforebegin', box);
+    ui = { box, current, nameInput, detailsInput, startBtn, stopBtn, msg, busy: false, shownKey: null };
+
+    chips.addEventListener('click', (event) => {
+      const b = event.target.closest('[data-cc-act-pick]');
+      if (!b) return;
+      nameInput.value = b.dataset.ccActPick;
+      nameInput.focus();
+    });
+    const submit = async () => {
+      if (ui.busy) return;
+      const name = clean(nameInput.value, 40);
+      if (!name) { say('Digite o nome do jogo (ou escolha um da lista).', 'err'); nameInput.focus(); return; }
+      ui.busy = true; paintButtons();
+      try {
+        await setActivity(name, detailsInput.value);
+        say('Pronto! Seus amigos já veem que você está jogando ' + name + '.', 'ok');
+      } catch (e) {
+        console.error('Atividade: não foi possível salvar.', e);
+        say('Não foi possível salvar agora. Se continuar, o Firebase precisa permitir os campos activityName, activityDetails e activityStartedAt no perfil do usuário (Firestore Rules).', 'err');
+      } finally { ui.busy = false; paintButtons(); }
+    };
+    startBtn.addEventListener('click', submit);
+    nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    detailsInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    stopBtn.addEventListener('click', async () => {
+      if (ui.busy) return;
+      ui.busy = true; paintButtons();
+      try { await clearActivity(); nameInput.value = ''; detailsInput.value = ''; say('Atividade removida.', 'ok'); }
+      catch (e) { console.error('Atividade: não foi possível parar.', e); say('Não foi possível parar agora. Tente de novo.', 'err'); }
+      finally { ui.busy = false; paintButtons(); }
+    });
+
+    new MutationObserver(() => { if (!profileModal.classList.contains('hidden')) { prefill(); paintSettings(); } })
+      .observe(profileModal, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  function say(text, kind) { if (!ui) return; ui.msg.textContent = text; ui.msg.className = 'cc-act-msg' + (kind ? ' ' + kind : ''); }
+  function paintButtons() {
+    if (!ui) return;
+    const a = activityOf(myNick());
+    ui.startBtn.disabled = ui.busy;
+    ui.stopBtn.disabled = ui.busy || !a;
+    ui.startBtn.textContent = a ? 'Atualizar atividade' : 'Começar a jogar';
+  }
+  function prefill() {
+    if (!ui) return;
+    const a = activityOf(myNick());
+    if (a && !ui.nameInput.value) { ui.nameInput.value = a.name; ui.detailsInput.value = a.details; }
+    ui.msg.textContent = ''; ui.msg.className = 'cc-act-msg';
+  }
+  function paintSettings() {
+    if (!ui) return;
+    const a = activityOf(myNick());
+    const k = a ? keyOf(a) : '';
+    if (ui.shownKey !== k) {
+      ui.shownKey = k;
+      ui.current.textContent = '';
+      if (a) ui.current.appendChild(buildCard(a));
+      else ui.current.appendChild(el('div', 'cc-act-empty', 'Nenhuma atividade agora.'));
+    }
+    paintButtons();
+  }
+
+  /* ---------- Limpeza de atividade esquecida ---------- */
+  function staleCheck() {
+    if (staleChecked) return;
+    const d = window.__clustercordUserProfile;
+    if (!d || !d.nick) return;
+    staleChecked = true;
+    if (!d.activityName) return;
+    const at = tsMs(d.presenceAt);
+    // Se o último sinal de vida é antigo, a atividade é de uma sessão passada (fechou o site jogando).
+    if (at === null || Date.now() - at > STALE_MS) clearActivity().catch(() => {});
+  }
+  document.getElementById('btn-logout')?.addEventListener('click', () => {
+    const d = window.__clustercordUserProfile;
+    if (d && d.activityName) clearActivity().catch(() => {});
+  });
+
+  /* ---------- Atualização ---------- */
+  let pending = false;
+  function refreshAll() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      decorateContacts();
+      decorateMine();
+      decorateHeader();
+      decoratePanel();
+      decoratePreview();
+      paintSettings();
+      tick();
+    });
+  }
+
+  buildSettings();
+  const watch = { childList: true, subtree: true };
+  if (contactList) new MutationObserver(refreshAll).observe(contactList, watch);
+  if (myName) new MutationObserver(refreshAll).observe(myName, { childList: true, subtree: true, characterData: true });
+  if (activeName) new MutationObserver(refreshAll).observe(activeName, { childList: true, subtree: true, characterData: true });
+  if (activeSub) new MutationObserver(refreshAll).observe(activeSub, { childList: true, subtree: true, characterData: true });
+  if (panelHandle) new MutationObserver(refreshAll).observe(panelHandle, { childList: true, subtree: true, characterData: true });
+
+  window.addEventListener('clustercord-profile-updated', () => { staleCheck(); refreshAll(); });
+  window.addEventListener('clustercord-user-updated', refreshAll);      // perfil de outra pessoa mudou (tempo real)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+  setInterval(() => { if (!document.hidden) refreshAll(); }, 15000);    // reavalia Online/Offline e o limite de 12 h
+  setInterval(() => { if (!document.hidden) tick(); }, 1000);           // cronômetro
+
+  refreshAll();
 })();
 </script>
