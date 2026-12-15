@@ -1630,6 +1630,11 @@
           <span class="clusterplus-sidebar-label">Cluster<b>+</b></span>
           <span class="clusterplus-sidebar-arrow">›</span>
         </button>
+        <button type="button" class="cpt-sidebar-button" id="btn-clusterpoints" aria-label="Abrir Constelação, loja de Clusterpoints">
+          <span class="cpt-sidebar-icon" aria-hidden="true">✦</span>
+          <span>Constelação <span style="color:var(--text-muted);font-weight:600">· Clusterpoints</span></span>
+          <span class="cpt-sidebar-arrow">›</span>
+        </button>
         <button class="btn-small btn-secondary" id="btn-create-group-modal">+ Criar Novo Grupo</button>
       </div>
 
@@ -1696,6 +1701,90 @@
             <div class="clusterstore-item-actions">
               <button type="button" id="clusterstore-admin-frame-action" class="clusterstore-buy-btn">Comprar • 9000.0</button>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="cpt-view" class="cpt-view hidden" aria-label="Constelação, loja de Clusterpoints">
+      <div class="cpt-header">
+        <button type="button" id="cpt-back" class="cpt-back" aria-label="Voltar">←</button>
+        <div class="cpt-title-wrap">
+          <div class="cpt-kicker">LOJA DE CLUSTERPOINTS</div>
+          <h1>Constelação</h1>
+        </div>
+        <div aria-hidden="true"></div>
+      </div>
+      <div class="cpt-content">
+        <div class="cpt-stars" aria-hidden="true"></div>
+        <div class="cpt-wrap">
+          <div class="cpt-banner" role="status">
+            <span aria-hidden="true">🚧</span>
+            <div><b>A compra de Clusterpoints está indisponível no momento.</b> Assim que os pagamentos forem ativados, você poderá adquirir seus pontos aqui mesmo na Constelação.</div>
+          </div>
+
+          <div class="cpt-hero">
+            <div class="cpt-hero-star" aria-hidden="true">✦</div>
+            <h2>Acenda estrelas nos seus grupos</h2>
+            <p>Cada Clusterpoint é uma estrela que você acende em um grupo. Os pontos de todos os membros se somam: quanto mais estrelas, mais recursos o grupo desbloqueia, até o nível máximo de 8 pontos.</p>
+          </div>
+
+          <div class="cpt-card">
+            <h3><span>✦</span> Clusterpoint</h3>
+            <div class="cpt-price">
+              <div class="cpt-price-main">R$ 5,00<small>por Clusterpoint</small></div>
+              <button type="button" id="cpt-buy" class="cpt-buy" aria-disabled="true">Comprar Clusterpoints • Indisponível</button>
+            </div>
+            <div class="cpt-chips">
+              <span class="cpt-chip">♾️ Permanente: pague uma vez, sem mensalidade</span>
+              <span class="cpt-chip">🔄 Remova e coloque em qualquer grupo, ponto a ponto</span>
+            </div>
+            <div id="cpt-buy-notice" class="cpt-notice" role="status" hidden>A compra de Clusterpoints ainda não está disponível. Assim que os pagamentos forem ativados, este botão vai liberar os pontos na sua conta.</div>
+          </div>
+
+          <div class="cpt-card">
+            <h3><span>◈</span> Seus pontos</h3>
+            <div class="cpt-stats">
+              <div class="cpt-stat"><b id="cpt-st-total">0</b><span>No total</span></div>
+              <div class="cpt-stat"><b id="cpt-st-used">0</b><span>Em grupos</span></div>
+              <div class="cpt-stat"><b id="cpt-st-free">0</b><span>Livres</span></div>
+            </div>
+          </div>
+
+          <div class="cpt-card">
+            <h3><span>✧</span> Níveis dos grupos</h3>
+            <div class="cpt-ladder">
+              <div class="cpt-tier"><div class="cpt-tier-pts">2<small>PONTOS</small></div><div><h4>Nível 1 · Brilho</h4><p>O dono pode adicionar uma <b>foto ao grupo</b>.</p></div></div>
+              <div class="cpt-tier"><div class="cpt-tier-pts">4<small>PONTOS</small></div><div><h4>Nível 2 · Cometa</h4><p>O dono pode criar <b>figurinhas pequenas</b> (PNG, JPEG e outras imagens), <b>até 10</b>.</p></div></div>
+              <div class="cpt-tier"><div class="cpt-tier-pts">6<small>PONTOS</small></div><div><h4>Nível 3 · Aurora</h4><p>O limite sobe para <b>até 20 figurinhas</b>.</p></div></div>
+              <div class="cpt-tier"><div class="cpt-tier-pts">8<small>MÁXIMO</small></div><div><h4>Nível 4 · Constelação</h4><p>Libera as <b>figurinhas grandes</b>: ocupam mais espaço e só podem ser enviadas separadamente, nunca junto de texto.</p></div></div>
+            </div>
+          </div>
+
+          <div class="cpt-card">
+            <h3><span>☺</span> Como as figurinhas funcionam</h3>
+            <ul class="cpt-rules">
+              <li>Dentro do grupo de origem, <b>todos os membros</b> podem usar as figurinhas.</li>
+              <li>Em <b>outros grupos</b> e em <b>mensagens diretas</b>, só quem tem o <b>Cluster+</b> pode usá-las.</li>
+              <li>As figurinhas pequenas podem ser enviadas junto de texto; as grandes, somente sozinhas.</li>
+              <li>Os pontos são <b>permanentes</b>. Você pode tirá-los de um grupo e colocá-los em outro quando quiser.</li>
+              <li>Se o grupo perder pontos, as figurinhas ficam guardadas e voltam a funcionar quando o nível for recuperado.</li>
+            </ul>
+          </div>
+
+          <div class="cpt-card">
+            <h3><span>⚑</span> Seus pontos nos grupos</h3>
+            <div id="cpt-glist" class="cpt-glist"></div>
+          </div>
+
+          <div class="cpt-card" id="cpt-admin-card" hidden>
+            <h3><span>★</span> Painel do Criador</h3>
+            <div class="cpt-admin">
+              <input type="text" id="cpt-grant-nick" placeholder="Nick" autocomplete="off" autocapitalize="none" spellcheck="false">
+              <input type="number" id="cpt-grant-amount" placeholder="Pontos (use - para tirar)" step="1" inputmode="numeric">
+              <button type="button" class="btn-small" id="cpt-grant-btn">Aplicar</button>
+            </div>
+            <div id="cpt-grant-msg" class="cpt-admin-msg" role="status" aria-live="polite"></div>
           </div>
         </div>
       </div>
@@ -1831,6 +1920,7 @@
             <path stroke="url(#ccClipGrad)" d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
           </svg>
         </button>
+        <button type="button" id="cc-sticker-btn" class="chat-gif-plus cpt-stk-btn" title="Figurinhas" aria-label="Abrir figurinhas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-8-8h3a5 5 0 0 1 5 5z"/><path d="M20 12c-4 0-8 0-8 8"/><circle cx="9" cy="10" r="0.8"/><path d="M8.5 14c1.6 1.4 3.4 1.4 5 0"/></svg></button>
         <input type="file" id="chat-attach-input" accept="image/jpeg,image/png,image/webp,image/avif,image/bmp" hidden>
         <input type="text" id="message-input" placeholder="Digite sua mensagem...">
         <button class="btn-small" id="btn-send">Enviar</button>
@@ -2054,6 +2144,7 @@
           <div id="member-nickname-list"></div>
         </div>
       </div>
+      <div id="cpt-group-section"></div>
       <div class="section-title">Lista de Membros</div>
       <div id="group-members-list" style="max-height: 150px; overflow-y: auto; margin-bottom: 1rem;"></div>
     </div>
@@ -3290,6 +3381,325 @@
       return url;
     }
 
+    /* ===== V5.8 (ADITIVO): Clusterpoints (pontos permanentes que sobem o nível dos grupos) =====
+     * users/{nick}.clusterPoints          -> pontos que a pessoa possui (só o Criador / futuro pagamento altera)
+     * users/{nick}.pointsPlaced           -> { g_<idDoGrupo>: n } pontos que a pessoa colocou em cada grupo
+     * groups/{id}.pointsBy / clusterPoints -> { u_<nick>: n } e o total do grupo (máximo 8)
+     * groups/{id}.photo / stickerCount    -> foto do grupo (2 pts) e quantidade de figurinhas (4/6/8 pts)
+     * groups/{id}/stickers/{sid}          -> { img, size: 's'|'l', w, h, by, byUid, at }
+     * Mensagem de figurinha: "[[CLUSTER_STK:s|l:<idGrupo>:<idFigurinha>]]" (+ "\n" + texto, só as pequenas). */
+    const CP_MAX_POINTS = 8;
+    const CP_PRICE_BRL = 5;
+    const CP_PURCHASE_AVAILABLE = false;   // compra dos pontos ainda indisponível
+    const CP_DATA_RE = /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+\/=]+$/;
+    const CP_PHOTO_MAX_CHARS = 70000;
+    const CP_STK_MAX_CHARS = { s: 45000, l: 150000 };
+    const CP_STK_RE = /^\[\[CLUSTER_STK:([sl]):([A-Za-z0-9]{20}):([A-Za-z0-9]{20})\]\](?:\n([\s\S]{1,1500}))?$/;
+    const cpMyGroups = {};
+    const cpStickerData = new Map();
+    const cpStickerLoading = new Map();
+    const cpStickerListCache = new Map();
+
+    function cpLevel(points) {
+      const p = Math.max(0, Math.min(CP_MAX_POINTS, Math.floor(Number(points) || 0)));
+      return { points: p, photo: p >= 2, stickers: p >= 4, cap: p >= 6 ? 20 : (p >= 4 ? 10 : 0), large: p >= 8 };
+    }
+    const cpMap = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    const cpSum = (m) => Object.values(cpMap(m)).reduce((t, n) => t + Math.max(0, Math.floor(Number(n) || 0)), 0);
+    const cpOwned = (u) => Math.max(0, Math.floor(Number(u && u.clusterPoints) || 0));
+    const cpPlacedOf = (u) => cpMap(u && u.pointsPlaced);
+    const cpFree = (u) => Math.max(0, cpOwned(u) - cpSum(cpPlacedOf(u)));
+    const cpGroupPoints = (g) => Math.min(CP_MAX_POINTS, cpSum(g && g.pointsBy) || Math.floor(Number(g && g.clusterPoints) || 0));
+
+    let cpGroupsTimer = null;
+    function cpRememberGroup(id, group) {
+      cpMyGroups[id] = group;
+      clearTimeout(cpGroupsTimer);
+      cpGroupsTimer = setTimeout(() => window.dispatchEvent(new CustomEvent('cp-groups-updated')), 150);
+    }
+
+    function cpGroupAvatarHtml(group) {
+      const lvl = cpLevel(cpGroupPoints(group));
+      const photo = group && group.photo;
+      if (lvl.photo && typeof photo === 'string' && CP_DATA_RE.test(photo)) {
+        return '<div class="avatar" style="background:#0088ff center / cover no-repeat url(' + photo + ');"></div>';
+      }
+      return '<div class="avatar" style="background:#0088ff; color:#000;">#</div>';
+    }
+
+    function cpApplyGroupHeader(group) {
+      const el = document.getElementById('active-avatar');
+      if (!el || !activeChat || activeChat.type !== 'group') return;
+      const lvl = cpLevel(cpGroupPoints(group));
+      const photo = group && group.photo;
+      if (lvl.photo && typeof photo === 'string' && CP_DATA_RE.test(photo)) {
+        el.style.backgroundImage = 'url(' + photo + ')';
+        el.style.backgroundSize = 'cover';
+        el.style.backgroundPosition = 'center';
+        el.innerText = '';
+      } else {
+        el.style.backgroundImage = 'none';
+        el.innerText = '#';
+      }
+    }
+
+    // Copia os campos novos do snapshot do grupo para o grupo aberto. Devolve true se algo mudou.
+    function cpSyncGroupFields(group) {
+      if (!activeChat || activeChat.type !== 'group' || !activeChat.data || !group) return false;
+      let changed = false;
+      ['pointsBy', 'clusterPoints', 'photo', 'stickerCount'].forEach((k) => {
+        if (ccStableJson(activeChat.data[k]) !== ccStableJson(group[k])) { activeChat.data[k] = group[k]; changed = true; }
+      });
+      return changed;
+    }
+
+    // ---------- Colocar / tirar pontos ----------
+    async function cpPlacePoint(groupId, delta) {
+      if (!currentUser || !authenticatedUid || !groupId || (delta !== 1 && delta !== -1)) return 'error';
+      const userRef = doc(db, 'users', currentUser);
+      const groupRef = doc(db, 'groups', groupId);
+      let result = 'error';
+      await runTransaction(db, async (tx) => {
+        const uSnap = await tx.get(userRef);
+        const gSnap = await tx.get(groupRef);
+        if (!uSnap.exists()) return;
+        const u = uSnap.data() || {};
+        const placed = { ...cpPlacedOf(u) };
+        const key = 'g_' + groupId;
+        const mine = Math.floor(Number(placed[key]) || 0);
+        if (delta > 0) {
+          if (!gSnap.exists()) { result = 'no-group'; return; }
+          const g = gSnap.data() || {};
+          if (!(Array.isArray(g.members) && g.members.includes(currentUser))) { result = 'not-member'; return; }
+          if (cpFree(u) < 1) { result = 'no-points'; return; }
+          const by = { ...cpMap(g.pointsBy) };
+          if (cpSum(by) >= CP_MAX_POINTS) { result = 'group-max'; return; }
+          by['u_' + currentUser] = Math.floor(Number(by['u_' + currentUser]) || 0) + 1;
+          placed[key] = mine + 1;
+          tx.update(groupRef, { pointsBy: by, clusterPoints: cpSum(by) });
+          tx.update(userRef, { pointsPlaced: placed });
+          result = 'placed';
+        } else {
+          if (mine < 1) { result = 'nothing'; return; }
+          if (gSnap.exists()) {
+            const by = { ...cpMap((gSnap.data() || {}).pointsBy) };
+            const k = 'u_' + currentUser;
+            const cur = Math.floor(Number(by[k]) || 0);
+            if (cur > 0) {
+              if (cur - 1 > 0) by[k] = cur - 1; else delete by[k];
+              tx.update(groupRef, { pointsBy: by, clusterPoints: cpSum(by) });
+            }
+          }
+          if (mine - 1 > 0) placed[key] = mine - 1; else delete placed[key];
+          tx.update(userRef, { pointsPlaced: placed });
+          result = 'removed';
+        }
+      });
+      return result;
+    }
+
+    // Somente o Criador: soma (ou subtrai) pontos de uma conta. (Futuramente a compra faz isso no servidor.)
+    async function cpGrantPoints(rawNick, rawAmount) {
+      if (!isClustercordCreator() || !currentUser || !authenticatedUid) return { status: 'forbidden' };
+      const nick = String(rawNick || '').trim();
+      const amount = Math.trunc(Number(rawAmount));
+      if (!nick) return { status: 'invalid-nick' };
+      if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 1000) return { status: 'invalid-amount' };
+      let out = { status: 'error' };
+      const ref = doc(db, 'users', nick);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) { out = { status: 'not-found' }; return; }
+        const d = snap.data() || {};
+        const next = cpOwned(d) + amount;
+        if (next < 0) { out = { status: 'below-zero' }; return; }
+        if (next < cpSum(cpPlacedOf(d))) { out = { status: 'in-use' }; return; }
+        tx.update(ref, { clusterPoints: next });
+        out = { status: 'ok', total: next };
+      });
+      return out;
+    }
+
+    // ---------- Foto do grupo (2 pontos) ----------
+    async function cpSaveGroupPhoto(groupId, dataUrl) {
+      if (!currentUser || !authenticatedUid || !groupId) return 'error';
+      const ref = doc(db, 'groups', groupId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return 'gone';
+      const g = snap.data() || {};
+      if (!(isClustercordCreator() || g.owner === currentUser || g.ownerUid === authenticatedUid)) return 'forbidden';
+      if (dataUrl === null) { await updateDoc(ref, { photo: null }); return 'removed'; }
+      if (!cpLevel(cpGroupPoints(g)).photo) return 'level';
+      if (typeof dataUrl !== 'string' || dataUrl.length > CP_PHOTO_MAX_CHARS || !CP_DATA_RE.test(dataUrl)) return 'invalid';
+      await updateDoc(ref, { photo: dataUrl });
+      return 'saved';
+    }
+
+    // ---------- Figurinhas ----------
+    async function cpListStickers(groupId, force) {
+      const hit = cpStickerListCache.get(groupId);
+      if (!force && hit && Date.now() - hit.at < 30000) return hit.list;
+      const snap = await getDocs(collection(db, 'groups', groupId, 'stickers'));
+      const list = snap.docs.map((d) => {
+        const x = d.data() || {};
+        let at = 0;
+        try { at = x.at && x.at.toMillis ? x.at.toMillis() : Number(x.at) || 0; } catch (e) { at = 0; }
+        return { id: d.id, img: x.img, size: x.size === 'l' ? 'l' : 's', w: x.w || 0, h: x.h || 0, by: x.by || '', at };
+      }).sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+      list.forEach((s) => cpStickerData.set(groupId + '/' + s.id, s));
+      cpStickerListCache.set(groupId, { at: Date.now(), list });
+      return list;
+    }
+
+    async function cpAddSticker(groupId, sticker) {
+      if (!currentUser || !authenticatedUid || !groupId || !sticker) return 'error';
+      const size = sticker.size === 'l' ? 'l' : 's';
+      const img = String(sticker.img || '');
+      if (!CP_DATA_RE.test(img) || img.length > CP_STK_MAX_CHARS[size]) return 'invalid';
+      const gRef = doc(db, 'groups', groupId);
+      const sRef = doc(collection(db, 'groups', groupId, 'stickers'));
+      let result = 'error';
+      await runTransaction(db, async (tx) => {
+        const gSnap = await tx.get(gRef);
+        if (!gSnap.exists()) { result = 'gone'; return; }
+        const g = gSnap.data() || {};
+        if (!(isClustercordCreator() || g.owner === currentUser || g.ownerUid === authenticatedUid)) { result = 'forbidden'; return; }
+        const lvl = cpLevel(cpGroupPoints(g));
+        if (!lvl.stickers) { result = 'level'; return; }
+        if (size === 'l' && !lvl.large) { result = 'level-large'; return; }
+        const count = Math.max(0, Math.floor(Number(g.stickerCount) || 0));
+        if (count >= lvl.cap) { result = 'cap'; return; }
+        tx.set(sRef, { img, size, w: Math.floor(sticker.w) || 0, h: Math.floor(sticker.h) || 0, by: currentUser, byUid: authenticatedUid, at: serverTimestamp() });
+        tx.update(gRef, { stickerCount: count + 1 });
+        result = 'added';
+      });
+      cpStickerListCache.delete(groupId);
+      return result;
+    }
+
+    async function cpRemoveSticker(groupId, stickerId) {
+      if (!currentUser || !authenticatedUid || !groupId || !stickerId) return 'error';
+      const gRef = doc(db, 'groups', groupId);
+      const sRef = doc(db, 'groups', groupId, 'stickers', stickerId);
+      let result = 'error';
+      await runTransaction(db, async (tx) => {
+        const gSnap = await tx.get(gRef);
+        const sSnap = await tx.get(sRef);
+        if (!gSnap.exists()) { result = 'gone'; return; }
+        const g = gSnap.data() || {};
+        if (!(isClustercordCreator() || g.owner === currentUser || g.ownerUid === authenticatedUid)) { result = 'forbidden'; return; }
+        if (sSnap.exists()) {
+          tx.delete(sRef);
+          tx.update(gRef, { stickerCount: Math.max(0, Math.floor(Number(g.stickerCount) || 0) - 1) });
+        }
+        result = 'removed';
+      });
+      cpStickerListCache.delete(groupId);
+      cpStickerData.delete(groupId + '/' + stickerId);
+      return result;
+    }
+
+    function cpParseSticker(value) {
+      const text = String(value || '');
+      if (text.indexOf('[[CLUSTER_STK:') !== 0 || text.length > 1700) return null;
+      const m = CP_STK_RE.exec(text);
+      if (!m) return null;
+      return { size: m[1], gid: m[2], sid: m[3], text: m[1] === 's' ? (m[4] || '') : '' };
+    }
+
+    function cpLoadSticker(gid, sid) {
+      const key = gid + '/' + sid;
+      if (cpStickerData.has(key)) return Promise.resolve(cpStickerData.get(key));
+      if (cpStickerLoading.has(key)) return cpStickerLoading.get(key);
+      const task = getDoc(doc(db, 'groups', gid, 'stickers', sid)).then((snap) => {
+        const x = snap.exists() ? snap.data() : null;
+        const ok = x && typeof x.img === 'string' && CP_DATA_RE.test(x.img) ? { id: sid, img: x.img, size: x.size === 'l' ? 'l' : 's' } : null;
+        if (ok) cpStickerData.set(key, ok);
+        return ok;
+      }).catch(() => null).finally(() => cpStickerLoading.delete(key));
+      cpStickerLoading.set(key, task);
+      return task;
+    }
+
+    // Elemento da figurinha dentro da bolha (caixa de tamanho fixo: o chat não "pula" quando a imagem carrega).
+    function cpStickerNode(p) {
+      const wrap = document.createElement('div');
+      wrap.className = 'cc-stk-wrap';
+      const box = document.createElement('div');
+      box.className = 'cc-stk-box ' + (p.size === 'l' ? 'large' : 'small');
+      const img = document.createElement('img');
+      img.className = 'cc-stk-img';
+      img.alt = 'Figurinha';
+      img.decoding = 'async';
+      box.appendChild(img);
+      wrap.appendChild(box);
+      const done = (st) => {
+        if (st && st.img) img.src = st.img;
+        else { box.classList.add('gone'); box.textContent = 'Figurinha removida'; }
+      };
+      const cached = cpStickerData.get(p.gid + '/' + p.sid);
+      if (cached) done(cached); else cpLoadSticker(p.gid, p.sid).then(done);
+      if (p.text) {
+        const t = document.createElement('div');
+        t.className = 'cc-stk-text';
+        t.textContent = p.text;
+        wrap.appendChild(t);
+      }
+      return wrap;
+    }
+
+    // Envia uma figurinha. Dentro do grupo de origem: todos usam. Fora dele (outros grupos / DMs): só Cluster+.
+    async function cpSendSticker(gid, sid, text) {
+      if (!activeChat || !currentUser) return 'no-chat';
+      const gSnap = await getDoc(doc(db, 'groups', gid));
+      if (!gSnap.exists()) return 'gone';
+      const g = gSnap.data() || {};
+      if (!(Array.isArray(g.members) && g.members.includes(currentUser))) return 'not-member';
+      const sSnap = await getDoc(doc(db, 'groups', gid, 'stickers', sid));
+      if (!sSnap.exists()) return 'gone';
+      const size = (sSnap.data() || {}).size === 'l' ? 'l' : 's';
+      const lvl = cpLevel(cpGroupPoints(g));
+      if (!lvl.stickers || (size === 'l' && !lvl.large)) return 'level';
+      const list = await cpListStickers(gid, true);
+      const idx = list.findIndex((s) => s.id === sid);
+      if (idx >= lvl.cap) return 'level';
+      if (!(activeChat.type === 'group' && activeChat.id === gid)) {
+        const me = await getDoc(doc(db, 'users', currentUser));
+        if (!isClusterPlusActive(me.exists() ? me.data() : {})) return 'need-plus';
+      }
+      let body = '[[CLUSTER_STK:' + size + ':' + gid + ':' + sid + ']]';
+      const clean = size === 's' ? String(text || '').trim().slice(0, 1500) : '';
+      if (clean) body += '\n' + clean;
+      const ok = await window.__clustercordSendRaw(body);
+      return ok ? (clean ? 'sent-text' : 'sent') : 'error';
+    }
+
+    window.__clustercordClusterPoints = {
+      MAX: CP_MAX_POINTS,
+      PRICE: CP_PRICE_BRL,
+      purchaseAvailable: CP_PURCHASE_AVAILABLE,
+      level: cpLevel,
+      owned: cpOwned,
+      placed: cpPlacedOf,
+      free: cpFree,
+      groupPoints: cpGroupPoints,
+      pointsBy: (g) => cpMap(g && g.pointsBy),
+      myGroups: () => cpMyGroups,
+      getProfile: () => userProfile,
+      getActive: () => activeChat ? { type: activeChat.type, id: activeChat.id, data: activeChat.data } : null,
+      isCreator: () => isClustercordCreator(),
+      isOwner: (g) => !!g && (isClustercordCreator() || g.owner === currentUser || (!!authenticatedUid && g.ownerUid === authenticatedUid)),
+      isPlus: () => isClusterPlusActive(userProfile),
+      getGroup: async (id) => { const s = await getDoc(doc(db, 'groups', id)); return s.exists() ? s.data() : null; },
+      place: cpPlacePoint,
+      grant: cpGrantPoints,
+      saveGroupPhoto: cpSaveGroupPhoto,
+      listStickers: cpListStickers,
+      addSticker: cpAddSticker,
+      removeSticker: cpRemoveSticker,
+      sendSticker: cpSendSticker
+    };
+
     window.__clustercordClusterPlus = {
       isActive: isClusterPlusActive,
       isCreator: () => isClustercordCreator(),
@@ -3442,6 +3852,7 @@
         [...snapshot.docs].sort((a, b) => String(a.data().name || '').localeCompare(String(b.data().name || ''), 'pt-BR', { sensitivity: 'base' })).forEach((docSnap) => {
           const group = docSnap.data();
           const gId = docSnap.id;
+          cpRememberGroup(gId, group);
           if (activeChat?.type === 'group' && activeChat.id === gId) ccSyncActiveGroup(group);
 
           let groupItem = document.getElementById(`group-item-${gId}`);
@@ -3455,7 +3866,7 @@
           groupItem.className = `contact-item ${activeChat?.id === gId ? 'active' : ''}`;
           groupItem.onclick = () => selectGroupChat(gId, group);
           groupItem.innerHTML = `
-            <div class="avatar" style="background:#0088ff; color:#000;">#</div>
+            ${cpGroupAvatarHtml(group)}
             <div class="user-info">
               <div class="user-name">${escapeHtml(group.name)}</div>
               <div class="user-bio">${Number(group.members?.length || 0)} membros</div>
@@ -4106,6 +4517,7 @@
       const activeAvatar = document.getElementById('active-avatar');
       activeAvatar.style.backgroundImage = 'none';
       activeAvatar.innerText = '#';
+      cpApplyGroupHeader(groupData);
 
       const actionsArea = document.getElementById('header-actions');
       actionsArea.innerHTML = '';
@@ -6552,12 +6964,17 @@
           const storedMessageText = String(msg.text || '');
           const messageImage = getClusterImage(storedMessageText);
           const messageVideo = !messageImage ? getClusterVideo(storedMessageText) : null;
-          const messageIsGif = !messageImage && !messageVideo && isAllowedGifUrl(storedMessageText);
-          bubble.dataset.messageText = messageImage ? '[Imagem]' : (messageVideo ? '[Vídeo]' : (messageIsGif ? '[GIF]' : storedMessageText));
+          const messageSticker = (!messageImage && !messageVideo) ? cpParseSticker(storedMessageText) : null;
+          const messageIsGif = !messageImage && !messageVideo && !messageSticker && isAllowedGifUrl(storedMessageText);
+          bubble.dataset.messageText = messageSticker ? '[Figurinha]' : messageImage ? '[Imagem]' : (messageVideo ? '[Vídeo]' : (messageIsGif ? '[GIF]' : storedMessageText));
           bubble.dataset.ccSender = msg.sender;
           if (Array.isArray(msg.mentions)) bubble.dataset.ccMentions = msg.mentions.join('\u0001');
 
-          if (messageImage) {
+          if (messageSticker) {
+            bubble.classList.add('cc-sticker-bubble');
+            if (messageSticker.text) bubble.classList.add('has-text');
+            bubble.appendChild(cpStickerNode(messageSticker));
+          } else if (messageImage) {
             const photo = document.createElement('img');
             photo.className = 'message-image';
             photo.src = messageImage.src;
@@ -6641,7 +7058,7 @@
               String(currentUser || '').trim().toLowerCase() === 'felypex' ||
               canDeleteGroupMessages(activeChat.data, currentUser)
             );
-            const isPlainTextMessage = !messageImage && !messageVideo && !messageIsGif;
+            const isPlainTextMessage = !messageImage && !messageVideo && !messageIsGif && !messageSticker;
             const isEditingNow = !!(ccEditing && ccEditing.id === msg.id);
             ccBuildOwnMessageActions(msg, bubble, isPlainTextMessage && !isEditingNow, !hasModerationDelete);
           }
@@ -7151,6 +7568,7 @@
         activeChat.data.members = group.members;
         changed = true;
       }
+      if (cpSyncGroupFields(group)) { cpApplyGroupHeader(activeChat.data); window.dispatchEvent(new CustomEvent('cp-group-updated')); }
       if (changed) ccRefreshNicknameViews();
     }
 
@@ -7897,6 +8315,514 @@
     })();
 
   </script>
+<style id="clustercord-clusterpoints-v58-css">
+  /* ====================== V5.8 (ADITIVO) - CLUSTERPOINTS: loja "Constelação", nível dos grupos e figurinhas ====================== */
+  :root { --cpt-gold: #ffc247; --cpt-violet: #a855f7; --cpt-blue: #0088ff; --cpt-ok: #3ddc97; }
+
+  .cpt-sidebar-button {
+    position: relative; width: 100%; min-height: 42px; padding: 0.62rem 0.8rem; display: flex; align-items: center; gap: 0.65rem;
+    overflow: hidden; color: var(--text-main); border: 1px solid rgba(168,85,247,0.45); border-radius: 8px; font-size: 0.82rem; font-weight: 700;
+    cursor: pointer; transition: 0.2s; text-align: left; touch-action: manipulation;
+    background: linear-gradient(135deg, rgba(168,85,247,0.24), rgba(0,136,255,0.16) 60%, rgba(255,194,71,0.10));
+  }
+  .cpt-sidebar-button:hover, .cpt-sidebar-button:focus-visible { border-color: rgba(194,107,255,0.9); background: linear-gradient(135deg, rgba(168,85,247,0.34), rgba(0,136,255,0.22) 60%, rgba(255,194,71,0.14)); outline: none; }
+  .cpt-sidebar-icon { width: 26px; height: 26px; flex: 0 0 26px; display: grid; place-items: center; border-radius: 8px; color: #fff; background: linear-gradient(135deg, #7c6cff, #c26bff); font-size: 0.95rem; }
+  .cpt-sidebar-arrow { margin-left: auto; color: #c9a4ff; font-size: 1.2rem; line-height: 1; }
+  #app-screen .cpt-sidebar-button { min-height: 46px; border-radius: 14px; }
+  #app-screen.cc-has-tabbar #btn-clusterpoints { display: none; }
+
+  /* ---- Loja ---- */
+  .cpt-view {
+    position: absolute; inset: 0; z-index: 22; display: flex; flex-direction: column; overflow: hidden;
+    background: radial-gradient(circle at 15% 0%, rgba(124,108,255,0.20), transparent 42%), radial-gradient(circle at 90% 12%, rgba(255,194,71,0.10), transparent 38%), var(--bg-dark);
+  }
+  .cpt-view.hidden { display: none !important; }
+  .cpt-header {
+    min-height: 70px; padding: max(0.8rem, env(safe-area-inset-top, 0px)) max(1.2rem, env(safe-area-inset-right, 0px)) 0.8rem max(1.2rem, env(safe-area-inset-left, 0px));
+    display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 0.7rem; background: rgba(18,19,24,0.94); border-bottom: 1px solid var(--border-color);
+  }
+  .cpt-back { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); font-size: 1.2rem; cursor: pointer; }
+  .cpt-back:hover { border-color: var(--cpt-violet); }
+  .cpt-title-wrap { text-align: center; }
+  .cpt-kicker { font-size: 0.66rem; letter-spacing: 0.2em; color: #c9a4ff; font-weight: 800; }
+  .cpt-title-wrap h1 { margin: 0; font-size: 1.35rem; background: linear-gradient(90deg, #8fb8ff, #d9a8ff, #ffd36e); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .cpt-content { position: relative; flex: 1; overflow-y: auto; padding: 1.2rem max(1.2rem, env(safe-area-inset-right, 0px)) calc(2rem + env(safe-area-inset-bottom, 0px)) max(1.2rem, env(safe-area-inset-left, 0px)); -webkit-overflow-scrolling: touch; }
+  .cpt-wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; position: relative; z-index: 1; }
+  .cpt-stars { position: absolute; inset: 0; pointer-events: none; opacity: 0.55;
+    background-image: radial-gradient(1.5px 1.5px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 78% 8%, #cfe2ff, transparent), radial-gradient(1.5px 1.5px at 40% 55%, #ffe3a3, transparent),
+      radial-gradient(1px 1px at 88% 62%, #fff, transparent), radial-gradient(1px 1px at 22% 82%, #d9b8ff, transparent), radial-gradient(1.5px 1.5px at 64% 90%, #fff, transparent);
+    animation: cpt-twinkle 5s ease-in-out infinite alternate; }
+  @keyframes cpt-twinkle { from { opacity: 0.25; } to { opacity: 0.7; } }
+
+  .cpt-banner { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.85rem 1rem; border-radius: 14px; border: 1px solid rgba(255,194,71,0.5); background: rgba(255,194,71,0.09); font-size: 0.86rem; line-height: 1.45; }
+  .cpt-banner b { color: var(--cpt-gold); }
+  .cpt-hero { text-align: center; padding: 1.4rem 1rem; border-radius: 20px; border: 1px solid rgba(168,85,247,0.35); background: linear-gradient(160deg, rgba(124,108,255,0.18), rgba(18,19,24,0.7)); }
+  .cpt-hero-star { font-size: 2.6rem; line-height: 1; color: var(--cpt-gold); text-shadow: 0 0 22px rgba(255,194,71,0.7); animation: cpt-pulse 2.8s ease-in-out infinite; }
+  @keyframes cpt-pulse { 50% { transform: scale(1.12); text-shadow: 0 0 34px rgba(255,194,71,0.95); } }
+  .cpt-hero h2 { margin: 0.5rem 0 0.3rem; font-size: 1.2rem; }
+  .cpt-hero p { margin: 0; color: var(--text-muted); font-size: 0.88rem; line-height: 1.5; }
+  .cpt-card { padding: 1rem 1.1rem; border-radius: 16px; border: 1px solid var(--border-color); background: rgba(24,25,32,0.88); }
+  .cpt-card h3 { margin: 0 0 0.6rem; font-size: 0.98rem; display: flex; align-items: center; gap: 0.5rem; }
+  .cpt-card h3 span { color: var(--cpt-gold); }
+  .cpt-price { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .cpt-price-main { font-size: 1.5rem; font-weight: 800; }
+  .cpt-price-main small { display: block; font-size: 0.76rem; font-weight: 600; color: var(--text-muted); }
+  .cpt-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.7rem 0; }
+  .cpt-chip { padding: 0.3rem 0.65rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; border: 1px solid rgba(61,220,151,0.45); color: var(--cpt-ok); background: rgba(61,220,151,0.08); }
+  .cpt-buy { padding: 0.75rem 1.2rem; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-muted); font-weight: 800; cursor: not-allowed; }
+  .cpt-notice { margin-top: 0.7rem; padding: 0.7rem 0.9rem; border-radius: 12px; font-size: 0.82rem; background: rgba(255,77,77,0.1); border: 1px solid rgba(255,77,77,0.4); }
+  .cpt-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+  .cpt-stat { padding: 0.8rem 0.5rem; border-radius: 14px; text-align: center; background: var(--bg-input); border: 1px solid var(--border-color); }
+  .cpt-stat b { display: block; font-size: 1.5rem; color: var(--cpt-gold); }
+  .cpt-stat span { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .cpt-ladder { display: flex; flex-direction: column; gap: 0.55rem; }
+  .cpt-tier { display: grid; grid-template-columns: 54px 1fr; gap: 0.8rem; align-items: center; padding: 0.7rem 0.8rem; border-radius: 14px; border: 1px solid var(--border-color); background: var(--bg-input); }
+  .cpt-tier-pts { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center; text-align: center; font-weight: 800; color: #1a1020; background: linear-gradient(135deg, #ffd36e, #ff9d3d); line-height: 1.05; }
+  .cpt-tier-pts small { display: block; font-size: 0.55rem; font-weight: 700; }
+  .cpt-tier h4 { margin: 0; font-size: 0.92rem; }
+  .cpt-tier h4 em { font-style: normal; color: #c9a4ff; font-size: 0.72rem; margin-left: 0.4rem; }
+  .cpt-tier p { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; }
+  .cpt-rules { margin: 0; padding-left: 1.1rem; font-size: 0.84rem; line-height: 1.6; color: var(--text-main); }
+  .cpt-rules li::marker { color: var(--cpt-gold); }
+  .cpt-glist { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cpt-grow { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 0.7rem; border-radius: 12px; background: var(--bg-input); border: 1px solid var(--border-color); }
+  .cpt-gav { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #000; background: #0088ff center / cover no-repeat; }
+  .cpt-ginfo { flex: 1; min-width: 0; }
+  .cpt-ginfo b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.9rem; }
+  .cpt-ginfo span { font-size: 0.72rem; color: var(--text-muted); }
+  .cpt-step { display: flex; align-items: center; gap: 0.4rem; }
+  .cpt-step button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-panel); color: var(--text-main); font-size: 1.1rem; font-weight: 800; cursor: pointer; }
+  .cpt-step button:hover:not(:disabled) { border-color: var(--cpt-violet); }
+  .cpt-step button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .cpt-step b { min-width: 1.2rem; text-align: center; color: var(--cpt-gold); }
+  .cpt-empty { font-size: 0.84rem; color: var(--text-muted); text-align: center; padding: 0.8rem; }
+  .cpt-admin { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .cpt-admin input { flex: 1 1 120px; padding: 0.55rem 0.7rem; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); }
+  .cpt-admin-msg { margin-top: 0.5rem; font-size: 0.8rem; min-height: 1.1rem; }
+  .cpt-admin-msg.ok { color: var(--cpt-ok); } .cpt-admin-msg.err { color: var(--accent-danger); }
+
+  /* ---- Painel dentro de "Gerenciar Grupo" ---- */
+  .cpt-gl { margin-bottom: 1rem; padding: 0.85rem; border-radius: 14px; border: 1px solid rgba(168,85,247,0.4); background: linear-gradient(160deg, rgba(124,108,255,0.14), rgba(18,19,24,0.6)); }
+  .cpt-gl-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+  .cpt-gl-top b { font-size: 1rem; } .cpt-gl-top span { color: var(--cpt-gold); font-weight: 800; }
+  .cpt-bar { position: relative; height: 10px; margin: 0.7rem 0 1.5rem; border-radius: 999px; background: var(--bg-input); }
+  .cpt-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #7c6cff, #c26bff, #ffc247); transition: width 0.4s; }
+  .cpt-bar u { position: absolute; top: 14px; font-size: 0.62rem; color: var(--text-muted); text-decoration: none; transform: translateX(-50%); }
+  .cpt-bar u.on { color: var(--cpt-gold); font-weight: 800; }
+  .cpt-perks { list-style: none; margin: 0 0 0.7rem; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; }
+  .cpt-perks li.off { color: var(--text-muted); }
+  .cpt-gl-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+  .cpt-gl small { display: block; margin-top: 0.5rem; color: var(--text-muted); font-size: 0.72rem; line-height: 1.4; }
+  .cpt-tools { margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.7rem; }
+  .cpt-tool { padding: 0.75rem; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-input); }
+  .cpt-tool h5 { margin: 0 0 0.5rem; font-size: 0.85rem; display: flex; justify-content: space-between; gap: 0.5rem; }
+  .cpt-tool h5 em { font-style: normal; font-weight: 600; font-size: 0.72rem; color: var(--text-muted); }
+  .cpt-tool-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+  .cpt-photo-prev { width: 56px; height: 56px; border-radius: 50%; background: #0088ff center / cover no-repeat; display: grid; place-items: center; font-weight: 800; color: #000; }
+  .cpt-lock { font-size: 0.78rem; color: var(--text-muted); }
+  .cpt-sizes { display: flex; gap: 0.4rem; margin: 0.5rem 0; }
+  .cpt-sizes label { flex: 1; padding: 0.45rem; border-radius: 10px; border: 1px solid var(--border-color); font-size: 0.75rem; text-align: center; cursor: pointer; }
+  .cpt-sizes label.on { border-color: var(--cpt-violet); background: rgba(168,85,247,0.15); }
+  .cpt-sizes label.dis { opacity: 0.4; cursor: not-allowed; }
+  .cpt-sizes input { display: none; }
+  .cpt-pending { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.5rem; }
+  .cpt-pending img { max-width: 84px; max-height: 84px; border-radius: 8px; background: repeating-conic-gradient(#2a2c38 0 25%, #20222c 0 50%) 0 0 / 14px 14px; }
+  .cpt-stk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 0.45rem; margin-top: 0.6rem; }
+  .cpt-stk-item { position: relative; aspect-ratio: 1; border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--border-color); display: grid; place-items: center; }
+  .cpt-stk-item img { max-width: 88%; max-height: 88%; object-fit: contain; }
+  .cpt-stk-item button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--accent-danger); color: #fff; font-size: 0.65rem; cursor: pointer; }
+  .cpt-stk-item em { position: absolute; left: 3px; bottom: 2px; font-size: 0.5rem; font-style: normal; font-weight: 800; color: var(--cpt-gold); }
+  .cpt-stk-item.locked img { opacity: 0.4; }
+
+  /* ---- Seletor de figurinhas ---- */
+  .cpt-stk-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #cpt-picker {
+    position: fixed; z-index: 60; width: min(380px, calc(100vw - 16px)); max-height: min(430px, 62vh); display: flex; flex-direction: column; overflow: hidden;
+    background: var(--bg-panel); border: 1px solid rgba(168,85,247,0.5); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,0.6);
+  }
+  #cpt-picker[hidden] { display: none; }
+  .cpt-pk-head { padding: 0.6rem 0.8rem; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 0.85rem; border-bottom: 1px solid var(--border-color); }
+  .cpt-pk-head button { background: none; border: 0; color: var(--text-muted); font-size: 1rem; cursor: pointer; }
+  .cpt-pk-tabs { display: flex; gap: 0.4rem; padding: 0.5rem; overflow-x: auto; border-bottom: 1px solid var(--border-color); }
+  .cpt-pk-tab { flex: 0 0 auto; display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.6rem 0.3rem 0.3rem; border-radius: 999px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); font-size: 0.74rem; font-weight: 700; cursor: pointer; max-width: 160px; }
+  .cpt-pk-tab.on { border-color: var(--cpt-violet); background: rgba(168,85,247,0.18); }
+  .cpt-pk-tab .cpt-gav { width: 24px; height: 24px; flex-basis: 24px; font-size: 0.7rem; }
+  .cpt-pk-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cpt-pk-grid { flex: 1; overflow-y: auto; padding: 0.6rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 0.5rem; align-content: start; min-height: 110px; }
+  .cpt-pk-item { position: relative; aspect-ratio: 1; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-input); display: grid; place-items: center; cursor: pointer; padding: 4px; }
+  .cpt-pk-item:hover:not(.locked) { border-color: var(--cpt-violet); transform: translateY(-1px); }
+  .cpt-pk-item img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .cpt-pk-item.locked { cursor: not-allowed; } .cpt-pk-item.locked img { opacity: 0.35; filter: grayscale(0.6); }
+  .cpt-pk-item .tag { position: absolute; left: 3px; bottom: 3px; font-size: 0.5rem; font-weight: 800; padding: 1px 4px; border-radius: 6px; background: rgba(0,0,0,0.65); color: var(--cpt-gold); }
+  .cpt-pk-item .lk { position: absolute; top: 3px; right: 4px; font-size: 0.75rem; }
+  .cpt-pk-msg { grid-column: 1 / -1; text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 1rem 0.5rem; line-height: 1.5; }
+  .cpt-pk-foot { padding: 0.5rem 0.8rem; font-size: 0.7rem; color: var(--text-muted); border-top: 1px solid var(--border-color); line-height: 1.4; }
+  .cpt-pk-foot b { color: var(--cpt-gold); }
+  .cpt-link { background: none; border: 0; color: #c9a4ff; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+
+  /* ---- Figurinha dentro do chat ---- */
+  .message-bubble.cc-sticker-bubble:not(.has-text) { background: transparent !important; box-shadow: none !important; border: 0 !important; padding: 2px !important; }
+  .cc-stk-wrap { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
+  .cc-stk-box { display: grid; place-items: center; }
+  .cc-stk-box.small { width: 104px; height: 104px; } .cc-stk-box.large { width: 210px; height: 210px; }
+  .cc-stk-box.gone { font-size: 0.75rem; color: var(--text-muted); width: auto; height: auto; padding: 0.3rem 0.5rem; }
+  .cc-stk-img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+  .cc-stk-text { white-space: pre-wrap; word-break: break-word; }
+  #cpt-toast { position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 12px); z-index: 80; max-width: min(92vw, 440px); padding: 0.65rem 1rem; border-radius: 12px; background: #20222c; border: 1px solid rgba(168,85,247,0.6); color: var(--text-main); font-size: 0.84rem; text-align: center; opacity: 0; pointer-events: none; transition: 0.25s; }
+  #cpt-toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-width: 640px) { .cc-stk-box.small { width: 88px; height: 88px; } .cc-stk-box.large { width: 168px; height: 168px; } .cpt-stats { gap: 0.4rem; } .cpt-tier { grid-template-columns: 46px 1fr; } .cpt-tier-pts { width: 46px; height: 46px; } }
+  @media (prefers-reduced-motion: reduce) { .cpt-stars, .cpt-hero-star { animation: none; } .cpt-bar i, #cpt-toast { transition: none; } }
+</style>
+<script id="clustercord-clusterpoints-v58-js">
+(() => {
+  'use strict';
+  const api = () => window.__clustercordClusterPoints || null;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LEVELS = ['Faísca', 'Brilho', 'Cometa', 'Aurora', 'Constelação'];
+  const levelNum = (pts) => Math.floor(Math.min(8, Math.max(0, pts)) / 2);
+
+  const app = $('#app-screen');
+  const view = $('#cpt-view');
+  if (!app || !view) return;
+
+  /* ---------- Aviso rápido ---------- */
+  const toastEl = document.createElement('div');
+  toastEl.id = 'cpt-toast';
+  toastEl.setAttribute('role', 'status');
+  document.body.appendChild(toastEl);
+  let toastTimer = null;
+  const toast = (msg) => { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3600); };
+
+  const PLACE_MSG = {
+    placed: '✦ Ponto colocado no grupo!', removed: 'Ponto devolvido para a sua conta.',
+    'no-points': 'Você não tem Clusterpoints livres. Tire um ponto de outro grupo para usá-lo aqui.',
+    'group-max': 'Este grupo já está no nível máximo (8 pontos).', 'not-member': 'Só membros do grupo podem colocar pontos nele.',
+    'no-group': 'Esse grupo não existe mais.', nothing: 'Você não tem pontos neste grupo.'
+  };
+  const errText = (e) => (e && e.code === 'permission-denied')
+    ? 'O Firebase recusou a alteração. Publique as Firestore Rules da V5.8 (arquivo firestore_clusterpoints_regras.txt).'
+    : 'Não foi possível concluir agora. Tente de novo em instantes.';
+
+  async function placePoint(gid, delta) {
+    const A = api(); if (!A) return;
+    try { const r = await A.place(gid, delta); toast(PLACE_MSG[r] || 'Não foi possível concluir agora.'); }
+    catch (e) { console.error('Erro ao mover Clusterpoint:', e); toast(errText(e)); }
+    refreshAll(true);
+  }
+
+  /* ---------- Loja "Constelação" ---------- */
+  const openBtn = $('#btn-clusterpoints');
+  const back = $('#cpt-back');
+  const isOpen = () => !view.classList.contains('hidden');
+  const openStore = () => { view.classList.remove('hidden'); app.classList.add('clusterpoints-open'); renderStore(); const c = $('.cpt-content', view); if (c) c.scrollTop = 0; try { back.focus({ preventScroll: true }); } catch (e) { /* ok */ } };
+  const closeStore = () => { view.classList.add('hidden'); app.classList.remove('clusterpoints-open'); };
+  if (openBtn) openBtn.addEventListener('click', openStore);
+  back.addEventListener('click', closeStore);
+
+  const tabbar = $('#clustercord-tabbar');
+  if (tabbar) {
+    const tab = document.createElement('button');
+    tab.type = 'button'; tab.className = 'cc-tab'; tab.dataset.tab = 'points';
+    tab.innerHTML = '<span class="cc-tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l1.9 5.1 5.1 1.9-5.1 1.9L12 16.5l-1.9-5.1L5 9.5l5.1-1.9z"/><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></span>Pontos';
+    tab.addEventListener('click', openStore);
+    tabbar.appendChild(tab);
+    tabbar.addEventListener('click', (e) => { const t = e.target.closest('.cc-tab'); if (t && t.dataset.tab !== 'points' && isOpen()) closeStore(); });
+  }
+
+  const buy = $('#cpt-buy');
+  buy.addEventListener('click', () => { const n = $('#cpt-buy-notice'); n.hidden = false; n.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('A compra de Clusterpoints está indisponível no momento.'); });
+
+  const nameCache = {};
+  function groupRowHtml(gid, g, mine, free) {
+    const A = api();
+    const pts = g ? A.groupPoints(g) : 0;
+    const lvl = levelNum(pts);
+    const photo = g && A.level(pts).photo && g.photo && /^data:image\//.test(g.photo) ? g.photo : '';
+    const name = g ? g.name : (nameCache[gid] || 'Grupo indisponível');
+    const member = !!g && A.myGroups()[gid];
+    const canPlus = !!member && free > 0 && pts < A.MAX;
+    return '<div class="cpt-grow" data-gid="' + esc(gid) + '"><div class="cpt-gav"' + (photo ? ' style="background-image:url(' + photo + ')"' : '') + '>' + (photo ? '' : '#') + '</div>' +
+      '<div class="cpt-ginfo"><b>' + esc(name) + '</b><span>Nível ' + lvl + ' · ' + LEVELS[lvl] + ' · ' + pts + '/' + A.MAX + ' pontos no grupo' + (member ? '' : ' · você não está mais neste grupo') + '</span></div>' +
+      '<div class="cpt-step"><button type="button" data-act="minus" aria-label="Tirar um ponto"' + (mine < 1 ? ' disabled' : '') + '>−</button><b>' + mine + '</b>' +
+      '<button type="button" data-act="plus" aria-label="Colocar um ponto"' + (canPlus ? '' : ' disabled') + '>+</button></div></div>';
+  }
+
+  function renderStore() {
+    const A = api(); if (!A) return;
+    const p = A.getProfile() || {};
+    const placed = A.placed(p);
+    const owned = A.owned(p), free = A.free(p);
+    const used = Object.values(placed).reduce((t, n) => t + Math.max(0, Math.floor(Number(n) || 0)), 0);
+    $('#cpt-st-total').textContent = owned; $('#cpt-st-used').textContent = used; $('#cpt-st-free').textContent = free;
+    const groups = A.myGroups();
+    const rows = [];
+    const seen = new Set();
+    Object.keys(groups).sort((a, b) => String(groups[a].name || '').localeCompare(String(groups[b].name || ''), 'pt-BR', { sensitivity: 'base' })).forEach((gid) => {
+      seen.add(gid); rows.push(groupRowHtml(gid, groups[gid], Math.floor(Number(placed['g_' + gid]) || 0), free));
+    });
+    Object.keys(placed).forEach((k) => {
+      const gid = k.slice(2);
+      if (!/^g_/.test(k) || seen.has(gid) || !(placed[k] > 0)) return;
+      rows.push(groupRowHtml(gid, null, Math.floor(Number(placed[k]) || 0), free));
+      if (!nameCache[gid]) A.getGroup(gid).then((g) => { nameCache[gid] = g ? g.name : 'Grupo removido'; if (isOpen()) renderStore(); }).catch(() => {});
+    });
+    $('#cpt-glist').innerHTML = rows.length ? rows.join('') : '<div class="cpt-empty">Você ainda não participa de nenhum grupo. Crie ou entre em um grupo para colocar seus pontos.</div>';
+    $('#cpt-admin-card').hidden = !A.isCreator();
+  }
+
+  $('#cpt-glist').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]'); const row = e.target.closest('.cpt-grow');
+    if (!b || !row || b.disabled) return;
+    placePoint(row.dataset.gid, b.dataset.act === 'plus' ? 1 : -1);
+  });
+
+  const grantBtn = $('#cpt-grant-btn');
+  grantBtn.addEventListener('click', async () => {
+    const A = api(); if (!A || !A.isCreator()) return;
+    const msg = $('#cpt-grant-msg');
+    const say = (t, k) => { msg.textContent = t; msg.className = 'cpt-admin-msg' + (k ? ' ' + k : ''); };
+    const nick = $('#cpt-grant-nick').value.trim(); const amount = Number($('#cpt-grant-amount').value);
+    if (!nick || !Number.isInteger(amount) || amount === 0) { say('Informe o nick e uma quantidade inteira diferente de zero.', 'err'); return; }
+    grantBtn.disabled = true; say('Aplicando...');
+    try {
+      const r = await A.grant(nick, amount);
+      const map = { ok: ['Pronto! ' + nick + ' agora tem ' + (r && r.total) + ' Clusterpoints.', 'ok'], 'not-found': ['Usuário não encontrado.', 'err'], 'below-zero': ['A pessoa ficaria com menos de 0 pontos.', 'err'], 'in-use': ['A pessoa já colocou esses pontos em grupos; peça para ela tirá-los antes.', 'err'], forbidden: ['Sem permissão.', 'err'] };
+      const m = map[r.status] || ['Não foi possível aplicar.', 'err'];
+      say(m[0], m[1]); if (r.status === 'ok') { $('#cpt-grant-nick').value = ''; $('#cpt-grant-amount').value = ''; }
+    } catch (e) { console.error(e); say(errText(e), 'err'); }
+    grantBtn.disabled = false;
+  });
+
+  /* ---------- Imagens (foto do grupo / figurinhas) ---------- */
+  const supportsWebp = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; return c.toDataURL('image/webp').indexOf('data:image/webp') === 0; } catch (e) { return false; } })();
+  async function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* tenta outro */ }
+      try { return await createImageBitmap(file); } catch (e) { /* tenta <img> */ }
+    }
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file); const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+      img.src = url;
+    });
+  }
+  async function encodeImage(file, o) {
+    const src = await loadBitmap(file);
+    const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+    if (!sw || !sh) throw new Error('decode');
+    const mime = o.alpha ? (supportsWebp ? 'image/webp' : 'image/png') : (supportsWebp ? 'image/webp' : 'image/jpeg');
+    let side = o.side;
+    for (let round = 0; round < 6; round++) {
+      let w, h, sx = 0, sy = 0, cw = sw, ch = sh;
+      if (o.cover) { w = h = side; const m = Math.min(sw, sh); sx = (sw - m) / 2; sy = (sh - m) / 2; cw = ch = m; }
+      else { const k = Math.min(1, side / Math.max(sw, sh)); w = Math.max(1, Math.round(sw * k)); h = Math.max(1, Math.round(sh * k)); }
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d');
+      if (!o.alpha) { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); }
+      x.drawImage(src, sx, sy, cw, ch, 0, 0, w, h);
+      for (const q of [0.9, 0.8, 0.68, 0.55, 0.4]) {
+        const url = c.toDataURL(mime, q);
+        if (url.length <= o.maxChars) { if (src.close) src.close(); return { dataUrl: url, w, h }; }
+        if (mime === 'image/png') break;
+      }
+      side = Math.round(side * 0.8);
+    }
+    if (src.close) src.close();
+    throw new Error('too-big');
+  }
+  function pickFile(cb) {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/avif,image/bmp,image/gif';
+    input.addEventListener('change', () => { const f = input.files && input.files[0]; if (f) cb(f); });
+    input.click();
+  }
+
+  /* ---------- Painel dentro de "Gerenciar Grupo" ---------- */
+  const modal = $('#manage-group-modal');
+  const host = $('#cpt-group-section');
+  let lastSig = ''; let pending = null; let pendingSize = 's'; let gsToken = 0;
+
+  function renderGroupSection(force) {
+    const A = api(); if (!A || !host || !modal || modal.classList.contains('hidden')) return;
+    const act = A.getActive(); if (!act || act.type !== 'group') { host.innerHTML = ''; return; }
+    const g = act.data || {}; const p = A.getProfile() || {};
+    const pts = A.groupPoints(g); const lvl = A.level(pts); const mine = Math.floor(Number(A.placed(p)['g_' + act.id]) || 0); const free = A.free(p);
+    const owner = A.isOwner(g); const photo = lvl.photo && g.photo && /^data:image\//.test(g.photo) ? g.photo : '';
+    const sig = [act.id, pts, mine, free, owner, photo.length, g.stickerCount, A.isPlus()].join('|');
+    if (!force && sig === lastSig) return;
+    lastSig = sig; pending = null; pendingSize = 's';
+    const n = levelNum(pts);
+    const perk = (on, need, text) => '<li class="' + (on ? '' : 'off') + '">' + (on ? '✅' : '🔒') + ' <b>' + need + ' pts</b> · ' + text + '</li>';
+    const marks = [2, 4, 6, 8].map((m) => '<u class="' + (pts >= m ? 'on' : '') + '" style="left:' + (m / 8 * 100) + '%">' + m + '</u>').join('');
+    const by = A.pointsBy(g);
+    const contrib = Object.keys(by).filter((k) => by[k] > 0).map((k) => esc(k.slice(2)) + ' (' + by[k] + ')').join(', ');
+    let html = '<div class="section-title">✦ Clusterpoints do grupo</div><div class="cpt-gl">' +
+      '<div class="cpt-gl-top"><b>Nível ' + n + ' · ' + LEVELS[n] + '</b><span>' + pts + '/' + A.MAX + ' pontos</span></div>' +
+      '<div class="cpt-bar"><i style="width:' + (pts / A.MAX * 100) + '%"></i>' + marks + '</div><ul class="cpt-perks">' +
+      perk(lvl.photo, 2, 'Foto do grupo') + perk(lvl.stickers, 4, 'Figurinhas pequenas (até 10)') + perk(pts >= 6, 6, 'Até 20 figurinhas') + perk(lvl.large, 8, 'Figurinhas grandes (sempre enviadas sozinhas)') + '</ul>' +
+      '<div class="cpt-gl-actions"><span style="font-size:0.8rem">Seus pontos aqui: <b style="color:var(--cpt-gold)">' + mine + '</b> · livres: <b>' + free + '</b></span>' +
+      '<div class="cpt-step"><button type="button" data-cpt="minus" aria-label="Tirar um ponto"' + (mine < 1 ? ' disabled' : '') + '>−</button><button type="button" data-cpt="plus" aria-label="Colocar um ponto"' + (free > 0 && pts < A.MAX ? '' : ' disabled') + '>+</button></div></div>' +
+      (contrib ? '<small>Quem acendeu estrelas: ' + contrib + '</small>' : '') +
+      '<small>Os pontos são permanentes (sem mensalidade) e você pode tirá-los daqui e colocar em outro grupo quando quiser. A compra está indisponível no momento.</small></div>';
+
+    if (owner) {
+      html += '<div class="cpt-tools"><div class="cpt-tool"><h5>Foto do grupo <em>' + (lvl.photo ? 'liberada' : 'libera com 2 pontos') + '</em></h5>';
+      if (lvl.photo) {
+        html += '<div class="cpt-tool-row"><div class="cpt-photo-prev"' + (photo ? ' style="background-image:url(' + photo + ')"' : '') + '>' + (photo ? '' : '#') + '</div>' +
+          '<button type="button" class="btn-small" data-cpt="photo">' + (photo ? 'Trocar foto' : 'Escolher foto') + '</button>' + (photo ? '<button type="button" class="btn-small btn-secondary" data-cpt="photo-del">Remover</button>' : '') + '</div>';
+      } else html += '<div class="cpt-lock">🔒 Coloquem 2 Clusterpoints no grupo para liberar a foto.</div>';
+      html += '</div><div class="cpt-tool"><h5>Figurinhas <em>' + (lvl.stickers ? (Math.floor(Number(g.stickerCount) || 0) + '/' + lvl.cap) : 'libera com 4 pontos') + '</em></h5>';
+      if (lvl.stickers) {
+        html += '<div class="cpt-sizes"><label class="on" data-size="s"><input type="radio" name="cpt-size" checked>Pequena<br><small>com ou sem texto</small></label>' +
+          '<label class="' + (lvl.large ? '' : 'dis') + '" data-size="l"><input type="radio" name="cpt-size"' + (lvl.large ? '' : ' disabled') + '>Grande' + (lvl.large ? '' : ' 🔒') + '<br><small>' + (lvl.large ? 'só sozinha' : 'libera com 8 pts') + '</small></label></div>' +
+          '<div class="cpt-tool-row"><button type="button" class="btn-small" data-cpt="stk-pick">Escolher imagem</button><span class="cpt-lock">PNG, JPEG, WebP e outras</span></div><div id="cpt-pending"></div><div class="cpt-stk-grid" id="cpt-stk-grid"></div>';
+      } else html += '<div class="cpt-lock">🔒 Com 4 Clusterpoints o dono pode adicionar até 10 figurinhas.</div>';
+      html += '</div></div>';
+    }
+    host.innerHTML = html;
+    if (owner && lvl.stickers) loadStickerGrid(act.id, lvl);
+  }
+
+  async function loadStickerGrid(gid, lvl) {
+    const A = api(); const token = ++gsToken; const grid = $('#cpt-stk-grid'); if (!grid) return;
+    grid.innerHTML = '<div class="cpt-lock">Carregando...</div>';
+    let list = [];
+    try { list = await A.listStickers(gid, true); } catch (e) { console.error(e); grid.innerHTML = '<div class="cpt-lock">Não foi possível carregar as figurinhas.</div>'; return; }
+    if (token !== gsToken || !$('#cpt-stk-grid')) return;
+    grid.innerHTML = list.length ? list.map((s, i) => '<div class="cpt-stk-item' + (i >= lvl.cap || (s.size === 'l' && !lvl.large) ? ' locked' : '') + '"><img src="' + s.img + '" alt="Figurinha"><button type="button" data-cpt="stk-del" data-sid="' + s.id + '" aria-label="Apagar figurinha">✕</button>' + (s.size === 'l' ? '<em>GRANDE</em>' : '') + '</div>').join('') : '<div class="cpt-lock">Nenhuma figurinha ainda.</div>';
+  }
+
+  function showPending() {
+    const box = $('#cpt-pending'); if (!box) return;
+    if (!pending) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="cpt-pending"><img src="' + pending.dataUrl + '" alt="Prévia"><div><button type="button" class="btn-small" data-cpt="stk-add">Adicionar ao grupo</button> <button type="button" class="btn-small btn-secondary" data-cpt="stk-cancel">Cancelar</button><div class="cpt-lock">' + (pendingSize === 'l' ? 'Grande' : 'Pequena') + ' · ' + Math.round(pending.dataUrl.length * 0.75 / 1024) + ' KB</div></div></div>';
+  }
+
+  if (host) host.addEventListener('click', async (e) => {
+    const A = api(); const lab = e.target.closest('label[data-size]');
+    if (lab) {
+      if (lab.classList.contains('dis')) { toast('Figurinhas grandes liberam com 8 Clusterpoints no grupo.'); return; }
+      pendingSize = lab.dataset.size; host.querySelectorAll('label[data-size]').forEach((l) => l.classList.toggle('on', l === lab)); pending = null; showPending(); return;
+    }
+    const b = e.target.closest('[data-cpt]'); if (!A || !b || b.disabled) return;
+    const act = A.getActive(); if (!act || act.type !== 'group') return;
+    const what = b.dataset.cpt;
+    try {
+      if (what === 'plus' || what === 'minus') { await placePoint(act.id, what === 'plus' ? 1 : -1); return; }
+      if (what === 'photo') {
+        pickFile(async (f) => {
+          try { toast('Preparando a foto...'); const img = await encodeImage(f, { side: 256, cover: true, alpha: false, maxChars: 70000 }); const r = await A.saveGroupPhoto(act.id, img.dataUrl); toast(r === 'saved' ? '📸 Foto do grupo atualizada!' : r === 'level' ? 'O grupo precisa de 2 Clusterpoints.' : r === 'forbidden' ? 'Só o dono pode mudar a foto.' : 'Não foi possível salvar a foto.'); }
+          catch (er) { console.error(er); toast(er && er.code ? errText(er) : 'Não consegui ler essa imagem. Tente outra.'); }
+        }); return;
+      }
+      if (what === 'photo-del') { if (confirm('Remover a foto do grupo?')) { await A.saveGroupPhoto(act.id, null); toast('Foto removida.'); } return; }
+      if (what === 'stk-pick') {
+        pickFile(async (f) => {
+          try { toast('Preparando a figurinha...'); pending = await encodeImage(f, pendingSize === 'l' ? { side: 320, alpha: true, maxChars: 150000 } : { side: 128, alpha: true, maxChars: 45000 }); showPending(); }
+          catch (er) { console.error(er); toast('Não consegui ler essa imagem. Tente outra.'); }
+        }); return;
+      }
+      if (what === 'stk-cancel') { pending = null; showPending(); return; }
+      if (what === 'stk-add' && pending) {
+        b.disabled = true;
+        const r = await A.addSticker(act.id, { img: pending.dataUrl, size: pendingSize, w: pending.w, h: pending.h });
+        const m = { added: '✨ Figurinha adicionada!', cap: 'O grupo atingiu o limite de figurinhas do nível atual.', level: 'O grupo precisa de 4 Clusterpoints.', 'level-large': 'Figurinhas grandes exigem 8 Clusterpoints.', forbidden: 'Só o dono pode adicionar figurinhas.', invalid: 'Imagem inválida ou pesada demais.' };
+        toast(m[r] || 'Não foi possível adicionar.'); pending = null; renderGroupSection(true); return;
+      }
+      if (what === 'stk-del') { if (confirm('Apagar esta figurinha? Mensagens antigas com ela mostrarão "Figurinha removida".')) { await A.removeSticker(act.id, b.dataset.sid); toast('Figurinha apagada.'); renderGroupSection(true); } return; }
+    } catch (er) { console.error(er); toast(errText(er)); if (b) b.disabled = false; }
+  });
+
+  if (modal) new MutationObserver(() => { if (!modal.classList.contains('hidden')) renderGroupSection(true); }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+
+  /* ---------- Seletor de figurinhas (botão ao lado do grampo) ---------- */
+  const stkBtn = $('#cc-sticker-btn');
+  const picker = document.createElement('div');
+  picker.id = 'cpt-picker'; picker.hidden = true; picker.setAttribute('role', 'dialog'); picker.setAttribute('aria-label', 'Figurinhas');
+  document.body.appendChild(picker);
+  let pickTab = null; let pickToken = 0;
+  const openPlus = () => { const b = $('#btn-clusterplus') || document.querySelector('#clustercord-tabbar .cc-tab[data-tab="plus"]'); if (b) b.click(); };
+  const closePicker = () => { picker.hidden = true; };
+
+  function placePicker() {
+    const r = stkBtn.getBoundingClientRect(); const w = Math.min(380, window.innerWidth - 16);
+    picker.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    picker.style.bottom = Math.max(8, window.innerHeight - r.top + 10) + 'px';
+  }
+
+  async function renderPicker() {
+    const A = api(); if (!A) return;
+    const act = A.getActive(); const groups = A.myGroups(); const plus = A.isPlus();
+    const ids = Object.keys(groups).filter((id) => A.level(A.groupPoints(groups[id])).stickers);
+    ids.sort((a, b) => (b === (act && act.id) ? 1 : 0) - (a === (act && act.id) ? 1 : 0) || String(groups[a].name).localeCompare(String(groups[b].name), 'pt-BR'));
+    if (!ids.includes(pickTab)) pickTab = ids[0] || null;
+    const tabs = ids.map((id) => { const g = groups[id]; const ph = g.photo && A.level(A.groupPoints(g)).photo && /^data:image\//.test(g.photo) ? g.photo : '';
+      return '<button type="button" class="cpt-pk-tab' + (id === pickTab ? ' on' : '') + '" data-gid="' + id + '"><div class="cpt-gav"' + (ph ? ' style="background-image:url(' + ph + ')"' : '') + '>' + (ph ? '' : '#') + '</div><span>' + esc(g.name) + '</span></button>'; }).join('');
+    const sameGroup = !!(act && act.type === 'group' && act.id === pickTab);
+    const foot = !pickTab ? 'Figurinhas são criadas pelo dono do grupo com 4 Clusterpoints.' : sameGroup
+      ? 'Neste grupo, <b>todos</b> podem usar estas figurinhas. As grandes são enviadas sozinhas.'
+      : (plus ? '✨ <b>Cluster+ ativo:</b> você pode usar figurinhas dos seus grupos em qualquer conversa.' : '🔒 Fora do grupo de origem, figurinhas são exclusivas do <b>Cluster+</b>. <button type="button" class="cpt-link" data-open-plus="1">Conhecer o Cluster+</button>');
+    picker.innerHTML = '<div class="cpt-pk-head"><span>Figurinhas</span><button type="button" data-close="1" aria-label="Fechar">✕</button></div>' + (tabs ? '<div class="cpt-pk-tabs">' + tabs + '</div>' : '') +
+      '<div class="cpt-pk-grid" id="cpt-pk-grid">' + (pickTab ? '<div class="cpt-pk-msg">Carregando...</div>' : '<div class="cpt-pk-msg">Nenhum dos seus grupos tem figurinhas ainda.<br>Com 4 Clusterpoints, o dono do grupo pode criá-las. <button type="button" class="cpt-link" data-open-store="1">Abrir a Constelação</button></div>') + '</div><div class="cpt-pk-foot">' + foot + '</div>';
+    placePicker();
+    if (!pickTab) return;
+    const token = ++pickToken; const gid = pickTab; const lvl = A.level(A.groupPoints(groups[gid]));
+    let list = [];
+    try { list = await A.listStickers(gid, false); } catch (e) { console.error(e); const gr = $('#cpt-pk-grid'); if (gr) gr.innerHTML = '<div class="cpt-pk-msg">Não foi possível carregar as figurinhas.</div>'; return; }
+    const grid = $('#cpt-pk-grid'); if (!grid || token !== pickToken) return;
+    grid.innerHTML = list.length ? list.map((s, i) => {
+      const lockLevel = i >= lvl.cap || (s.size === 'l' && !lvl.large); const lockPlus = !sameGroup && !plus; const locked = lockLevel || lockPlus;
+      return '<button type="button" class="cpt-pk-item' + (locked ? ' locked' : '') + '" data-sid="' + s.id + '" data-size="' + s.size + '" data-lock="' + (lockLevel ? 'level' : lockPlus ? 'plus' : '') + '"><img src="' + s.img + '" alt="Figurinha">' + (s.size === 'l' ? '<span class="tag">GRANDE</span>' : '') + (locked ? '<span class="lk">🔒</span>' : '') + '</button>';
+    }).join('') : '<div class="cpt-pk-msg">Este grupo ainda não tem figurinhas.</div>';
+  }
+
+  picker.addEventListener('click', async (e) => {
+    const A = api(); if (!A) return;
+    if (e.target.closest('[data-close]')) { closePicker(); return; }
+    if (e.target.closest('[data-open-plus]')) { closePicker(); openPlus(); return; }
+    if (e.target.closest('[data-open-store]')) { closePicker(); openStore(); return; }
+    const tab = e.target.closest('.cpt-pk-tab'); if (tab) { pickTab = tab.dataset.gid; renderPicker(); return; }
+    const it = e.target.closest('.cpt-pk-item'); if (!it) return;
+    if (it.dataset.lock === 'plus') { toast('Fora do grupo de origem, as figurinhas são exclusivas do Cluster+ ✨'); return; }
+    if (it.dataset.lock === 'level') { toast('Esta figurinha está bloqueada: o grupo perdeu o nível necessário.'); return; }
+    const input = $('#message-input'); const text = ((input && input.value) || '').trim(); const size = it.dataset.size;
+    closePicker();
+    if (size === 'l' && text) toast('Figurinhas grandes são enviadas sozinhas. Seu texto continua na caixa de mensagem.');
+    try {
+      const r = await A.sendSticker(pickTab, it.dataset.sid, size === 's' ? text : '');
+      if (r === 'sent-text' && input) input.value = '';
+      const bad = { 'need-plus': 'Fora do grupo de origem, figurinhas são exclusivas do Cluster+ ✨', level: 'O grupo não tem mais o nível necessário para esta figurinha.', gone: 'Essa figurinha não existe mais.', 'not-member': 'Você não faz mais parte desse grupo.', 'no-chat': 'Abra uma conversa primeiro.', error: 'Não foi possível enviar a figurinha.' };
+      if (bad[r]) toast(bad[r]);
+    } catch (er) { console.error(er); toast(errText(er)); }
+  });
+
+  if (stkBtn) {
+    stkBtn.addEventListener('click', () => {
+      const A = api(); if (!A) return;
+      if (!A.getActive()) { toast('Abra uma conversa para enviar figurinhas.'); return; }
+      if (!picker.hidden) { closePicker(); return; }
+      const act = A.getActive(); pickTab = act && act.type === 'group' ? act.id : pickTab;
+      picker.hidden = false; renderPicker();
+    });
+    document.addEventListener('click', (e) => { if (!picker.hidden && !e.target.closest('#cpt-picker') && !e.target.closest('#cc-sticker-btn')) closePicker(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePicker(); });
+    window.addEventListener('resize', () => { if (!picker.hidden) placePicker(); });
+  }
+
+  /* ---------- Atualizações em tempo real ---------- */
+  let rafPending = false;
+  function refreshAll(force) {
+    if (rafPending && !force) return;
+    rafPending = true;
+    requestAnimationFrame(() => { rafPending = false; if (isOpen()) renderStore(); renderGroupSection(false); if (!picker.hidden) renderPicker(); });
+  }
+  window.addEventListener('clustercord-profile-updated', () => refreshAll(false));
+  window.addEventListener('cp-group-updated', () => refreshAll(false));
+  window.addEventListener('cp-groups-updated', () => refreshAll(false));
+})();
+</script>
 </body>
 </html>
 <!-- RESPONSIVE LAYER (ADITIVO: não substitui nem altera o código existente) -->
