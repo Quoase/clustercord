@@ -1635,6 +1635,12 @@
           <span>Constelação <span style="color:var(--text-muted);font-weight:600">· Clusterpoints</span></span>
           <span class="cpt-sidebar-arrow">›</span>
         </button>
+        <button type="button" class="svc-sidebar-button" id="btn-services" aria-label="Abrir Serviços">
+          <span class="svc-sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></span>
+          <span>Serviços</span>
+          <span class="svc-sidebar-sub">Loja · Cluster+ · Pontos</span>
+          <span class="svc-sidebar-arrow">›</span>
+        </button>
         <button class="btn-small btn-secondary" id="btn-create-group-modal">+ Criar Novo Grupo</button>
       </div>
 
@@ -1645,7 +1651,7 @@
       <div class="clusterstore-header">
         <button type="button" id="clusterstore-back" class="clusterstore-back" aria-label="Voltar">←</button>
         <div class="clusterstore-title-wrap">
-          <div class="clusterstore-kicker">CLUSTERCORD</div>
+          <div class="clusterstore-kicker">SERVIÇOS</div>
           <h1>Clusterstore</h1>
         </div>
         <div class="clusterstore-header-spacer" aria-hidden="true"></div>
@@ -1710,8 +1716,8 @@
       <div class="cpt-header">
         <button type="button" id="cpt-back" class="cpt-back" aria-label="Voltar">←</button>
         <div class="cpt-title-wrap">
-          <div class="cpt-kicker">LOJA DE CLUSTERPOINTS</div>
-          <h1>Constelação</h1>
+          <div class="cpt-kicker">SERVIÇOS</div>
+          <h1>Clusterpoints</h1>
         </div>
         <div aria-hidden="true"></div>
       </div>
@@ -1720,7 +1726,7 @@
         <div class="cpt-wrap">
           <div class="cpt-banner" role="status">
             <span aria-hidden="true">🚧</span>
-            <div><b>A compra de Clusterpoints está indisponível no momento.</b> Assim que os pagamentos forem ativados, você poderá adquirir seus pontos aqui mesmo na Constelação.</div>
+            <div><b>A compra com dinheiro (R$) ainda está indisponível.</b> Assim que os pagamentos forem ativados, cada Clusterpoint custará R$ 10,00 aqui mesmo. Enquanto isso, você já pode comprar com <b>Clustercoins</b>!</div>
           </div>
 
           <div class="cpt-hero">
@@ -1730,16 +1736,33 @@
           </div>
 
           <div class="cpt-card">
-            <h3><span>✦</span> Clusterpoint</h3>
-            <div class="cpt-price">
-              <div class="cpt-price-main">R$ 5,00<small>por Clusterpoint</small></div>
-              <button type="button" id="cpt-buy" class="cpt-buy" aria-disabled="true">Comprar Clusterpoints • Indisponível</button>
+            <h3><span>✦</span> Comprar Clusterpoints</h3>
+            <div class="cpt-offers">
+              <div class="cpt-offer cpt-offer-cash">
+                <span class="cpt-ribbon">EM BREVE</span>
+                <div class="cpt-offer-ico" aria-hidden="true">💳</div>
+                <h4>Pagar com dinheiro</h4>
+                <div class="cpt-price-main">R$ 10,00<small>por Clusterpoint</small></div>
+                <p>Pix e cartão ainda não estão ativos. Quando os pagamentos forem liberados, este botão passa a funcionar e os pontos caem direto na sua conta.</p>
+                <button type="button" id="cpt-buy" class="cpt-buy" aria-disabled="true">Comprar com R$ • Indisponível</button>
+              </div>
+              <div class="cpt-offer cpt-offer-coins">
+                <span class="cpt-ribbon">DISPONÍVEL</span>
+                <div class="cpt-offer-ico" aria-hidden="true">CC</div>
+                <h4>Pagar com Clustercoins</h4>
+                <div class="cpt-price-main">10.000 CC<small>por Clusterpoint</small></div>
+                <div class="cpt-wallet">Seu saldo: <b><span id="cpt-cc-balance">0</span> CC</b>
+                  <div class="cpt-wallet-bar"><i id="cpt-cc-prog"></i></div>
+                  <span id="cpt-cc-need"></span>
+                </div>
+                <button type="button" id="cpt-buy-coins" class="cpt-buy-coins">Comprar 1 Clusterpoint • 10.000 CC</button>
+              </div>
             </div>
             <div class="cpt-chips">
               <span class="cpt-chip">♾️ Permanente: pague uma vez, sem mensalidade</span>
               <span class="cpt-chip">🔄 Remova e coloque em qualquer grupo, ponto a ponto</span>
             </div>
-            <div id="cpt-buy-notice" class="cpt-notice" role="status" hidden>A compra de Clusterpoints ainda não está disponível. Assim que os pagamentos forem ativados, este botão vai liberar os pontos na sua conta.</div>
+            <div id="cpt-buy-notice" class="cpt-notice" role="status" hidden>A compra com dinheiro ainda não está disponível. Assim que os pagamentos forem ativados, este botão vai liberar os pontos na sua conta. Por enquanto, use seus Clustercoins ao lado.</div>
           </div>
 
           <div class="cpt-card">
@@ -1794,7 +1817,7 @@
       <div class="cp-header">
         <button type="button" id="clusterplus-back" class="cp-back" aria-label="Voltar">←</button>
         <div class="cp-title-wrap">
-          <div class="cp-kicker">CLUSTERCORD</div>
+          <div class="cp-kicker">SERVIÇOS</div>
           <h1>Cluster<span>+</span></h1>
         </div>
         <div class="cp-header-spacer" aria-hidden="true"></div>
@@ -3389,7 +3412,8 @@
      * groups/{id}/stickers/{sid}          -> { img, size: 's'|'l', w, h, by, byUid, at }
      * Mensagem de figurinha: "[[CLUSTER_STK:s|l:<idGrupo>:<idFigurinha>]]" (+ "\n" + texto, só as pequenas). */
     const CP_MAX_POINTS = 8;
-    const CP_PRICE_BRL = 5;
+    const CP_PRICE_BRL = 10;
+    const CP_PRICE_COINS = 10000;   // 1 Clusterpoint = 10.000 Clustercoins
     const CP_PURCHASE_AVAILABLE = false;   // compra dos pontos ainda indisponível
     const CP_DATA_RE = /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+\/=]+$/;
     const CP_PHOTO_MAX_CHARS = 70000;
@@ -3674,9 +3698,28 @@
       return ok ? (clean ? 'sent-text' : 'sent') : 'error';
     }
 
+    // Compra 1 Clusterpoint gastando Clustercoins (tudo na mesma transação: ou leva os dois, ou nenhum).
+    async function cpBuyPointWithCoins() {
+      if (!currentUser || !authenticatedUid) return 'error';
+      let result = 'error';
+      const ref = doc(db, 'users', currentUser);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const d = snap.data() || {};
+        const coins = Number(d.clustercoins || 0);
+        if (!Number.isFinite(coins) || coins < CP_PRICE_COINS) { result = 'insufficient'; return; }
+        tx.update(ref, { clustercoins: Math.round((coins - CP_PRICE_COINS) * 10) / 10, clusterPoints: cpOwned(d) + 1 });
+        result = 'bought';
+      });
+      return result;
+    }
+
     window.__clustercordClusterPoints = {
       MAX: CP_MAX_POINTS,
       PRICE: CP_PRICE_BRL,
+      PRICE_COINS: CP_PRICE_COINS,
+      buyWithCoins: cpBuyPointWithCoins,
       purchaseAvailable: CP_PURCHASE_AVAILABLE,
       level: cpLevel,
       owned: cpOwned,
@@ -8501,7 +8544,7 @@
     'no-group': 'Esse grupo não existe mais.', nothing: 'Você não tem pontos neste grupo.'
   };
   const errText = (e) => (e && e.code === 'permission-denied')
-    ? 'O Firebase recusou a alteração. Publique as Firestore Rules da V5.8 (arquivo firestore_clusterpoints_regras.txt).'
+    ? 'O Firebase recusou a alteração. Publique as Firestore Rules mais recentes (arquivo new_rules.txt).'
     : 'Não foi possível concluir agora. Tente de novo em instantes.';
 
   async function placePoint(gid, delta) {
@@ -8531,7 +8574,23 @@
   }
 
   const buy = $('#cpt-buy');
-  buy.addEventListener('click', () => { const n = $('#cpt-buy-notice'); n.hidden = false; n.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('A compra de Clusterpoints está indisponível no momento.'); });
+  buy.addEventListener('click', () => { const n = $('#cpt-buy-notice'); n.hidden = false; n.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('A compra com dinheiro está indisponível no momento. Você já pode comprar com Clustercoins!'); });
+
+  const fmt = (n) => Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const buyCoins = $('#cpt-buy-coins');
+  if (buyCoins) buyCoins.addEventListener('click', async () => {
+    const A = api(); if (!A || buyCoins.disabled) return;
+    const price = A.PRICE_COINS;
+    const have = Number((A.getProfile() || {}).clustercoins || 0) || 0;
+    if (have < price) { toast('Você precisa de ' + fmt(price) + ' Clustercoins. Faltam ' + fmt(price - have) + '.'); return; }
+    if (!window.confirm('Comprar 1 Clusterpoint por ' + fmt(price) + ' Clustercoins?')) return;
+    buyCoins.disabled = true; const label = buyCoins.textContent; buyCoins.textContent = 'Comprando...';
+    try {
+      const r = await A.buyWithCoins();
+      toast(r === 'bought' ? '✦ Clusterpoint comprado! Agora coloque-o em um dos seus grupos.' : r === 'insufficient' ? 'Saldo de Clustercoins insuficiente.' : 'Não foi possível concluir agora.');
+    } catch (e) { console.error('Erro ao comprar Clusterpoint:', e); toast(errText(e)); }
+    buyCoins.disabled = false; buyCoins.textContent = label; refreshAll(true);
+  });
 
   const nameCache = {};
   function groupRowHtml(gid, g, mine, free) {
@@ -8569,6 +8628,11 @@
     });
     $('#cpt-glist').innerHTML = rows.length ? rows.join('') : '<div class="cpt-empty">Você ainda não participa de nenhum grupo. Crie ou entre em um grupo para colocar seus pontos.</div>';
     $('#cpt-admin-card').hidden = !A.isCreator();
+    const have = Number(p.clustercoins || 0) || 0, price = A.PRICE_COINS;
+    const bal = $('#cpt-cc-balance'); if (bal) bal.textContent = fmt(have);
+    const prog = $('#cpt-cc-prog'); if (prog) prog.style.width = Math.min(100, have / price * 100) + '%';
+    const need = $('#cpt-cc-need'); if (need) need.textContent = have >= price ? '✓ Saldo suficiente para 1 Clusterpoint' : 'Faltam ' + fmt(price - have) + ' CC para o próximo ponto';
+    const bc = $('#cpt-buy-coins'); if (bc) bc.classList.toggle('short', have < price);
   }
 
   $('#cpt-glist').addEventListener('click', (e) => {
@@ -8665,7 +8729,7 @@
       '<div class="cpt-gl-actions"><span style="font-size:0.8rem">Seus pontos aqui: <b style="color:var(--cpt-gold)">' + mine + '</b> · livres: <b>' + free + '</b></span>' +
       '<div class="cpt-step"><button type="button" data-cpt="minus" aria-label="Tirar um ponto"' + (mine < 1 ? ' disabled' : '') + '>−</button><button type="button" data-cpt="plus" aria-label="Colocar um ponto"' + (free > 0 && pts < A.MAX ? '' : ' disabled') + '>+</button></div></div>' +
       (contrib ? '<small>Quem acendeu estrelas: ' + contrib + '</small>' : '') +
-      '<small>Os pontos são permanentes (sem mensalidade) e você pode tirá-los daqui e colocar em outro grupo quando quiser. A compra está indisponível no momento.</small></div>';
+      '<small>Os pontos são permanentes (sem mensalidade) e você pode tirá-los daqui e colocar em outro grupo quando quiser. Compre mais em Serviços › Clusterpoints.</small></div>';
 
     if (owner) {
       html += '<div class="cpt-tools"><div class="cpt-tool"><h5>Foto do grupo <em>' + (lvl.photo ? 'liberada' : 'libera com 2 pontos') + '</em></h5>';
@@ -17764,5 +17828,180 @@
   setInterval(() => { if (!document.hidden) tick(); }, 1000);           // cronômetro
 
   refreshAll();
+})();
+</script>
+<style id="clustercord-servicos-v59-css">
+/* ====================== V5.9 (ADITIVO) - SERVIÇOS, BARRA DE CLUSTERPOINTS E COMPRA POR CLUSTERCOINS ====================== */
+/* Os 3 botões antigos continuam no código (os módulos usam eles), só ficam escondidos: tudo abre por "Serviços". */
+#btn-clusterstore, #btn-clusterplus, #btn-clusterpoints { display: none !important; }
+#clustercord-tabbar .cc-tab[data-tab="store"], #clustercord-tabbar .cc-tab[data-tab="plus"], #clustercord-tabbar .cc-tab[data-tab="points"] { display: none !important; }
+
+.svc-sidebar-button {
+  position: relative; width: 100%; min-height: 46px; padding: 0.62rem 0.8rem; display: flex; align-items: center; gap: 0.65rem; overflow: hidden;
+  color: var(--text-main); border: 1px solid rgba(124,108,255,0.5); border-radius: 14px; font-size: 0.86rem; font-weight: 800; cursor: pointer; text-align: left; touch-action: manipulation; transition: 0.2s;
+  background: linear-gradient(135deg, rgba(0,136,255,0.22), rgba(168,85,247,0.22) 55%, rgba(255,194,71,0.14));
+}
+.svc-sidebar-button:hover, .svc-sidebar-button:focus-visible { border-color: rgba(194,107,255,0.95); outline: none; filter: brightness(1.12); }
+.svc-sidebar-icon { width: 28px; height: 28px; flex: 0 0 28px; display: grid; place-items: center; border-radius: 9px; color: #fff; background: linear-gradient(135deg, #0088ff, #a855f7); }
+.svc-sidebar-icon svg { width: 16px; height: 16px; fill: currentColor; }
+.svc-sidebar-sub { margin-left: auto; display: flex; align-items: center; gap: 0.35rem; color: var(--text-muted); font-size: 0.68rem; font-weight: 700; }
+.svc-sidebar-arrow { color: #c9a4ff; font-size: 1.2rem; line-height: 1; }
+@media (max-width: 700px) { #app-screen.cc-has-tabbar #btn-services { display: none; } }
+
+/* Abas de Serviços (aparecem no topo de Clusterstore, Cluster+ e Clusterpoints) */
+.svc-tabs { flex: 0 0 auto; display: flex; gap: 0.45rem; padding: 0.55rem max(1.2rem, env(safe-area-inset-right, 0px)) 0.55rem max(1.2rem, env(safe-area-inset-left, 0px)); overflow-x: auto; scrollbar-width: none; background: rgba(18,19,24,0.94); border-bottom: 1px solid var(--border-color); }
+.svc-tabs::-webkit-scrollbar { display: none; }
+.svc-tab { flex: 1 1 0; min-width: max-content; display: flex; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.6rem 0.95rem; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-muted); font-size: 0.82rem; font-weight: 800; cursor: pointer; touch-action: manipulation; transition: 0.18s; }
+.svc-tab span { font-size: 0.95rem; }
+.svc-tab:hover { color: var(--text-main); }
+.svc-tab.on { color: #fff; cursor: default; }
+.svc-tab.on.svc-store { border-color: rgba(0,136,255,0.8); background: linear-gradient(135deg, rgba(0,136,255,0.5), rgba(0,136,255,0.18)); }
+.svc-tab.on.svc-plus { border-color: rgba(255,194,71,0.85); background: linear-gradient(135deg, rgba(255,194,71,0.45), rgba(255,140,40,0.16)); color: #ffe9b8; }
+.svc-tab.on.svc-points { border-color: rgba(194,107,255,0.9); background: linear-gradient(135deg, rgba(168,85,247,0.55), rgba(124,108,255,0.2)); }
+
+/* Barra de progresso dos Clusterpoints no grupo */
+#cpt-gbar { display: none; flex: 1 1 100%; order: 20; margin: 0.5rem 0 0.1rem; padding: 0.55rem 0.8rem 0.5rem; border-radius: 12px; border: 1px solid rgba(168,85,247,0.38); background: linear-gradient(160deg, rgba(124,108,255,0.16), rgba(18,19,24,0.55)); color: var(--text-main); cursor: pointer; text-align: left; font: inherit; width: 100%; box-sizing: border-box; transition: border-color 0.2s; }
+#cpt-gbar:hover, #cpt-gbar:focus-visible { border-color: rgba(194,107,255,0.9); outline: none; }
+#app-screen.cpt-gbar-on #cpt-gbar { display: block; }
+#app-screen.cpt-gbar-on .chat-header { flex-wrap: wrap; }
+.cpt-gb-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; font-size: 0.78rem; }
+.cpt-gb-top b { font-weight: 800; }
+.cpt-gb-top b i { font-style: normal; color: var(--cpt-gold, #ffc247); margin-right: 0.25rem; }
+.cpt-gb-top span { color: var(--cpt-gold, #ffc247); font-weight: 800; }
+.cpt-gb-wrap { padding: 0 10px; }
+.cpt-gb-track { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin-top: 0.45rem; }
+.cpt-gb-track i { height: 8px; border-radius: 999px; background: var(--bg-input); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.05); transition: background 0.35s, box-shadow 0.35s; }
+.cpt-gb-track i.on { background: linear-gradient(90deg, #7c6cff, #c26bff); box-shadow: 0 0 8px rgba(194,107,255,0.45); }
+.cpt-gb-track i.on.gold { background: linear-gradient(90deg, #ffb347, #ffc247); box-shadow: 0 0 9px rgba(255,194,71,0.55); }
+.cpt-gb-nums { position: relative; height: 15px; margin-top: 3px; }
+.cpt-gb-nums u { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.64rem; line-height: 15px; color: var(--text-muted); text-decoration: none; font-weight: 700; }
+.cpt-gb-nums u.on { color: #d9b8ff; }
+.cpt-gb-nums u.mark { font-weight: 900; color: var(--text-main); }
+.cpt-gb-nums u.mark.on { color: var(--cpt-gold, #ffc247); }
+.cpt-gb-perks { display: flex; flex-wrap: wrap; gap: 0.25rem 0.8rem; margin-top: 0.3rem; font-size: 0.68rem; color: var(--text-muted); }
+.cpt-gb-perks em { font-style: normal; opacity: 0.55; }
+.cpt-gb-perks em.on { opacity: 1; color: var(--cpt-ok, #3ddc97); }
+@media (max-width: 700px) { .cpt-gb-perks { display: none; } #cpt-gbar { margin: 0.35rem 0 0.15rem; padding: 0.45rem 0.65rem 0.4rem; } }
+
+/* Loja de Clusterpoints: ofertas */
+.cpt-offers { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+@media (max-width: 700px) { .cpt-offers { grid-template-columns: 1fr; } }
+.cpt-offer { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 0.55rem; padding: 1.1rem 1rem 1rem; border-radius: 18px; border: 1px solid var(--border-color); background: rgba(18,19,24,0.7); }
+.cpt-offer h4 { margin: 0; font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem; }
+.cpt-offer-ico { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 1.4rem; font-weight: 900; }
+.cpt-offer .cpt-price-main { font-size: 1.7rem; line-height: 1.1; }
+.cpt-offer p { margin: 0; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; }
+.cpt-ribbon { position: absolute; top: 0.8rem; right: 0.8rem; padding: 0.22rem 0.6rem; border-radius: 999px; font-size: 0.62rem; font-weight: 900; letter-spacing: 0.1em; }
+.cpt-offer-cash { border-style: dashed; border-color: rgba(255,255,255,0.18); }
+.cpt-offer-cash .cpt-offer-ico { background: rgba(255,255,255,0.07); color: var(--text-muted); filter: grayscale(1); }
+.cpt-offer-cash .cpt-price-main { color: var(--text-muted); }
+.cpt-offer-cash .cpt-ribbon { background: rgba(255,194,71,0.14); color: var(--cpt-gold, #ffc247); border: 1px solid rgba(255,194,71,0.5); }
+.cpt-offer-cash .cpt-buy { width: 100%; margin-top: auto; }
+.cpt-offer-coins { border-color: rgba(255,194,71,0.65); background: linear-gradient(160deg, rgba(255,194,71,0.13), rgba(18,19,24,0.75) 60%); box-shadow: 0 0 26px rgba(255,194,71,0.12); }
+.cpt-offer-coins .cpt-offer-ico { background: linear-gradient(135deg, #ffd36e, #ff9d3d); color: #2a1600; font-size: 1.05rem; box-shadow: 0 0 16px rgba(255,194,71,0.45); }
+.cpt-offer-coins .cpt-ribbon { background: rgba(61,220,151,0.14); color: var(--cpt-ok, #3ddc97); border: 1px solid rgba(61,220,151,0.5); }
+.cpt-wallet { padding: 0.6rem 0.7rem; border-radius: 12px; background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); font-size: 0.78rem; color: var(--text-muted); }
+.cpt-wallet b { color: var(--text-main); }
+.cpt-wallet-bar { height: 6px; margin: 0.4rem 0 0.3rem; border-radius: 999px; background: var(--bg-input); overflow: hidden; }
+.cpt-wallet-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #ffb347, #ffc247); transition: width 0.4s; }
+.cpt-buy-coins { width: 100%; margin-top: auto; padding: 0.8rem 1.1rem; border-radius: 12px; border: 0; font-weight: 900; font-size: 0.9rem; color: #2a1600; cursor: pointer; background: linear-gradient(135deg, #ffd36e, #ff9d3d); box-shadow: 0 6px 18px rgba(255,157,61,0.28); transition: transform 0.15s, filter 0.15s; touch-action: manipulation; }
+.cpt-buy-coins:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }
+.cpt-buy-coins:disabled { opacity: 0.6; cursor: wait; }
+.cpt-buy-coins.short { background: var(--bg-input); color: var(--text-muted); box-shadow: none; border: 1px solid var(--border-color); }
+</style>
+<script id="clustercord-servicos-v59-js">
+/* ====================== V5.9 (ADITIVO) - SERVIÇOS + BARRA DE CLUSTERPOINTS ====================== */
+(() => {
+  'use strict';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const app = $('#app-screen');
+  if (!app) return;
+  const api = () => window.__clustercordClusterPoints || null;
+
+  /* ---------- Serviços: Clusterstore | Cluster+ | Clusterpoints ---------- */
+  const SVC = {
+    store:  { label: 'Clusterstore',  ico: '◈', view: '#clusterstore-view', back: '#clusterstore-back', open: '#btn-clusterstore' },
+    plus:   { label: 'Cluster+',      ico: '★', view: '#clusterplus-view',  back: '#clusterplus-back',  open: '#btn-clusterplus' },
+    points: { label: 'Clusterpoints', ico: '✦', view: '#cpt-view',          back: '#cpt-back',          open: '#btn-clusterpoints' }
+  };
+  let last = 'store';
+  const isShown = (k) => { const v = $(SVC[k].view); return !!v && !v.classList.contains('hidden'); };
+  function openService(k) {
+    if (!SVC[k]) k = 'store';
+    Object.keys(SVC).forEach((o) => { if (o !== k && isShown(o)) { const b = $(SVC[o].back); if (b) b.click(); } });
+    if (!isShown(k)) { const b = $(SVC[k].open); if (b) b.click(); }
+    last = k;
+  }
+  function closeServices() {
+    Object.keys(SVC).forEach((o) => { if (isShown(o)) { const b = $(SVC[o].back); if (b) b.click(); } });
+  }
+  window.__ccServices = { open: openService, close: closeServices };
+
+  Object.keys(SVC).forEach((k) => {
+    const v = $(SVC[k].view);
+    if (!v || !v.firstElementChild) return;
+    const nav = document.createElement('nav');
+    nav.className = 'svc-tabs';
+    nav.setAttribute('role', 'tablist');
+    nav.setAttribute('aria-label', 'Serviços');
+    nav.innerHTML = Object.keys(SVC).map((t) =>
+      '<button type="button" role="tab" class="svc-tab svc-' + t + (t === k ? ' on' : '') + '" data-svc="' + t + '" aria-selected="' + (t === k) + '"><span aria-hidden="true">' + SVC[t].ico + '</span>' + SVC[t].label + '</button>'
+    ).join('');
+    nav.addEventListener('click', (e) => { const b = e.target.closest('[data-svc]'); if (b && b.dataset.svc !== k) openService(b.dataset.svc); });
+    v.firstElementChild.insertAdjacentElement('afterend', nav);
+  });
+
+  const sidebarBtn = $('#btn-services');
+  if (sidebarBtn) sidebarBtn.addEventListener('click', () => openService(last));
+
+  const tabbar = $('#clustercord-tabbar');
+  if (tabbar) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'cc-tab';
+    tab.dataset.tab = 'services';
+    tab.innerHTML = '<span class="cc-tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></span>Serviços';
+    tab.addEventListener('click', () => openService(last));
+    tabbar.appendChild(tab);
+    tabbar.addEventListener('click', (e) => { const t = e.target.closest('.cc-tab'); if (t && t.dataset.tab === 'chats') closeServices(); });
+  }
+
+  /* ---------- Barra de progresso dos Clusterpoints (0 a 8) dentro de cada grupo ---------- */
+  const LEVELS = ['Faísca', 'Brilho', 'Cometa', 'Aurora', 'Constelação'];
+  const header = $('.chat-header');
+  if (!header) return;
+  const bar = document.createElement('button');
+  bar.type = 'button';
+  bar.id = 'cpt-gbar';
+  bar.title = 'Ver Clusterpoints deste grupo';
+  header.appendChild(bar);
+  bar.addEventListener('click', () => openService('points'));
+
+  let sig = '';
+  function renderBar() {
+    const A = api();
+    const act = A && A.getActive();
+    if (!A || !act || act.type !== 'group') { if (sig !== 'off') { sig = 'off'; app.classList.remove('cpt-gbar-on'); } return; }
+    const pts = Math.max(0, Math.min(A.MAX, A.groupPoints(act.data || {})));
+    const next = act.id + '|' + pts;
+    if (next === sig) return;
+    sig = next;
+    const lvl = Math.floor(pts / 2);
+    const marks = { 2: '📷', 4: '☺', 6: '20', 8: '★' };
+    let segs = '', nums = '';
+    for (let i = 0; i < A.MAX; i++) segs += '<i class="' + (i < pts ? 'on' + (pts >= A.MAX ? ' gold' : '') : '') + '"></i>';
+    for (let n = 0; n <= A.MAX; n++) nums += '<u class="' + (n <= pts ? 'on ' : '') + (marks[n] ? 'mark' : '') + '" style="left:' + (n / A.MAX * 100) + '%">' + n + '</u>';
+    const perk = (need, txt) => '<em class="' + (pts >= need ? 'on' : '') + '">' + (pts >= need ? '✓' : '🔒') + ' ' + need + ' pts · ' + txt + '</em>';
+    bar.innerHTML =
+      '<div class="cpt-gb-top"><b><i>✦</i>Nível ' + lvl + ' · ' + LEVELS[lvl] + '</b><span>' + pts + '/' + A.MAX + ' Clusterpoints</span></div>' +
+      '<div class="cpt-gb-wrap"><div class="cpt-gb-track" role="progressbar" aria-valuemin="0" aria-valuemax="' + A.MAX + '" aria-valuenow="' + pts + '" aria-label="Clusterpoints do grupo">' + segs + '</div><div class="cpt-gb-nums" aria-hidden="true">' + nums + '</div></div>' +
+      '<div class="cpt-gb-perks">' + perk(2, 'foto do grupo') + perk(4, 'figurinhas (10)') + perk(6, 'até 20 figurinhas') + perk(8, 'figurinhas grandes') + '</div>';
+    app.classList.add('cpt-gbar-on');
+  }
+  renderBar();
+  setInterval(renderBar, 600);
+  ['cp-group-updated', 'cp-groups-updated', 'clustercord-profile-updated'].forEach((ev) => window.addEventListener(ev, () => { sig = ''; renderBar(); }));
+  const nameEl = $('#active-chat-name');
+  if (nameEl) new MutationObserver(renderBar).observe(nameEl, { childList: true, characterData: true, subtree: true });
 })();
 </script>
