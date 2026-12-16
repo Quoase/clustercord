@@ -3647,16 +3647,17 @@
 
     // Elemento da figurinha dentro da bolha (caixa de tamanho fixo: o chat não "pula" quando a imagem carrega).
     function cpStickerNode(p) {
+      const inline = p.size !== 'l' && !!p.text;   // pequena + texto: figurinha na mesma linha, no fim do texto
       const wrap = document.createElement('div');
-      wrap.className = 'cc-stk-wrap';
-      const box = document.createElement('div');
-      box.className = 'cc-stk-box ' + (p.size === 'l' ? 'large' : 'small');
+      wrap.className = 'cc-stk-wrap' + (inline ? ' inline' : '');
+      const box = document.createElement(inline ? 'span' : 'div');
+      box.className = 'cc-stk-box ' + (p.size === 'l' ? 'large' : inline ? 'inline' : 'small');
       const img = document.createElement('img');
       img.className = 'cc-stk-img';
       img.alt = 'Figurinha';
       img.decoding = 'async';
       box.appendChild(img);
-      wrap.appendChild(box);
+      if (!inline) wrap.appendChild(box);
       const done = (st) => {
         if (st && st.img) img.src = st.img;
         else { box.classList.add('gone'); box.textContent = 'Figurinha removida'; }
@@ -3664,11 +3665,12 @@
       const cached = cpStickerData.get(p.gid + '/' + p.sid);
       if (cached) done(cached); else cpLoadSticker(p.gid, p.sid).then(done);
       if (p.text) {
-        const t = document.createElement('div');
+        const t = document.createElement(inline ? 'span' : 'div');
         t.className = 'cc-stk-text';
         t.textContent = p.text;
         wrap.appendChild(t);
       }
+      if (inline) { wrap.appendChild(document.createTextNode(' ')); wrap.appendChild(box); }
       return wrap;
     }
 
@@ -17908,6 +17910,13 @@
 .cpt-buy-coins:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }
 .cpt-buy-coins:disabled { opacity: 0.6; cursor: wait; }
 .cpt-buy-coins.short { background: var(--bg-input); color: var(--text-muted); box-shadow: none; border: 1px solid var(--border-color); }
+
+/* V5.9.1: figurinha pequena com texto fica NA LINHA do texto, no fim da frase (igual a um emoji grande) */
+.cc-stk-wrap.inline { display: block; white-space: normal; }
+.cc-stk-wrap.inline .cc-stk-text { display: inline; white-space: pre-wrap; word-break: break-word; }
+.cc-stk-box.inline { display: inline-block; width: 1.95em; height: 1.95em; margin-left: 0.15em; vertical-align: -0.5em; line-height: 0; }
+.cc-stk-box.inline .cc-stk-img { width: 100%; height: 100%; display: block; }
+.cc-stk-box.inline.gone { width: auto; height: auto; padding: 0; vertical-align: baseline; line-height: inherit; font-style: italic; }
 </style>
 <script id="clustercord-servicos-v59-js">
 /* ====================== V5.9 (ADITIVO) - SERVIÇOS + BARRA DE CLUSTERPOINTS ====================== */
