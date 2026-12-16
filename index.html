@@ -3623,8 +3623,27 @@
       return result;
     }
 
+    /* V5.9.3: mensagem com VÁRIAS figurinhas pequenas na posição escolhida: "[[CLUSTER_STKM]]" + texto com "[[CLUSTER_STK:s:grupo:figurinha]]" no meio */
+    const CP_STKM_PREFIX = '[[CLUSTER_STKM]]';
+    const CP_STKM_MAX = 12;
     function cpParseSticker(value) {
       const text = String(value || '');
+      if (text.indexOf(CP_STKM_PREFIX) === 0) {
+        if (text.length > 3400) return null;
+        const body = text.slice(CP_STKM_PREFIX.length);
+        const re = /\[\[CLUSTER_STK:s:([A-Za-z0-9]{20}):([A-Za-z0-9]{20})\]\]/g;
+        const parts = []; let last = 0, count = 0, mm;
+        while ((mm = re.exec(body))) {
+          if (mm.index > last) parts.push({ t: 'text', v: body.slice(last, mm.index) });
+          parts.push({ t: 'stk', gid: mm[1], sid: mm[2] });
+          last = re.lastIndex; count++;
+          if (count > CP_STKM_MAX) return null;
+        }
+        if (!count) return null;
+        if (last < body.length) parts.push({ t: 'text', v: body.slice(last) });
+        const plain = parts.filter((x) => x.t === 'text').map((x) => x.v).join('');
+        return { size: 's', multi: true, parts, text: plain.trim() ? plain : '' };
+      }
       if (text.indexOf('[[CLUSTER_STK:') !== 0 || text.length > 1700) return null;
       const m = CP_STK_RE.exec(text);
       if (!m) return null;
@@ -3647,6 +3666,32 @@
 
     // Elemento da figurinha dentro da bolha (caixa de tamanho fixo: o chat não "pula" quando a imagem carrega).
     function cpStickerNode(p) {
+      if (p.multi) {
+        const mw = document.createElement('div');
+        mw.className = 'cc-stk-wrap inline multi' + (p.text ? '' : ' only');
+        p.parts.forEach((part) => {
+          if (part.t === 'text') {
+            const t = document.createElement('span');
+            t.className = 'cc-stk-text';
+            t.textContent = part.v;
+            mw.appendChild(t);
+            return;
+          }
+          const mb = document.createElement('span');
+          mb.className = 'cc-stk-box inline';
+          const mi = document.createElement('img');
+          mi.className = 'cc-stk-img'; mi.alt = 'Figurinha'; mi.decoding = 'async';
+          mb.appendChild(mi);
+          mw.appendChild(mb);
+          const fin = (st) => {
+            if (st && st.img) mi.src = st.img;
+            else { mb.classList.add('gone'); mb.textContent = 'Figurinha removida'; }
+          };
+          const hit = cpStickerData.get(part.gid + '/' + part.sid);
+          if (hit) fin(hit); else cpLoadSticker(part.gid, part.sid).then(fin);
+        });
+        return mw;
+      }
       const inline = p.size !== 'l' && !!p.text;   // pequena + texto: figurinha na mesma linha, no fim do texto
       const wrap = document.createElement('div');
       wrap.className = 'cc-stk-wrap' + (inline ? ' inline' : '');
@@ -3700,6 +3745,49 @@
       return ok ? (clean ? 'sent-text' : 'sent') : 'error';
     }
 
+    // V5.9.3: envia texto + VÁRIAS figurinhas pequenas, cada uma na posição em que foi colocada.
+    async function cpSendStickerRich(parts) {
+      if (!activeChat || !currentUser) return 'no-chat';
+      const stks = (parts || []).filter((x) => x.t === 'stk');
+      if (!stks.length) return 'error';
+      if (stks.length > CP_STKM_MAX) return 'too-many';
+      const textLen = parts.filter((x) => x.t === 'text').reduce((n, x) => n + x.v.length, 0);
+      if (textLen > 1500) return 'too-long';
+      const groups = new Map(); const seen = new Set(); let plusOk = null;
+      for (const p of stks) {
+        const key = p.gid + '/' + p.sid;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        let g = groups.get(p.gid);
+        if (!g) {
+          const gSnap = await getDoc(doc(db, 'groups', p.gid));
+          if (!gSnap.exists()) return 'gone';
+          g = { data: gSnap.data() || {}, list: null };
+          groups.set(p.gid, g);
+        }
+        if (!(Array.isArray(g.data.members) && g.data.members.includes(currentUser))) return 'not-member';
+        const sSnap = await getDoc(doc(db, 'groups', p.gid, 'stickers', p.sid));
+        if (!sSnap.exists()) return 'gone';
+        if ((sSnap.data() || {}).size === 'l') return 'large';
+        const lvl = cpLevel(cpGroupPoints(g.data));
+        if (!lvl.stickers) return 'level';
+        if (!g.list) g.list = await cpListStickers(p.gid, true);
+        const idx = g.list.findIndex((x) => x.id === p.sid);
+        if (idx < 0 || idx >= lvl.cap) return 'level';
+        if (!(activeChat.type === 'group' && activeChat.id === p.gid)) {
+          if (plusOk === null) {
+            const me = await getDoc(doc(db, 'users', currentUser));
+            plusOk = isClusterPlusActive(me.exists() ? me.data() : {});
+          }
+          if (!plusOk) return 'need-plus';
+        }
+      }
+      let body = CP_STKM_PREFIX;
+      parts.forEach((x) => { body += x.t === 'stk' ? '[[CLUSTER_STK:s:' + x.gid + ':' + x.sid + ']]' : x.v; });
+      const ok = await window.__clustercordSendRaw(body);
+      return ok ? 'sent' : 'error';
+    }
+
     // Compra 1 Clusterpoint gastando Clustercoins (tudo na mesma transação: ou leva os dois, ou nenhum).
     async function cpBuyPointWithCoins() {
       if (!currentUser || !authenticatedUid) return 'error';
@@ -3742,7 +3830,8 @@
       listStickers: cpListStickers,
       addSticker: cpAddSticker,
       removeSticker: cpRemoveSticker,
-      sendSticker: cpSendSticker
+      sendSticker: cpSendSticker,
+      sendStickerRich: cpSendStickerRich
     };
 
     window.__clustercordClusterPlus = {
@@ -8828,7 +8917,7 @@
       return '<button type="button" class="cpt-pk-tab' + (id === pickTab ? ' on' : '') + '" data-gid="' + id + '"><div class="cpt-gav"' + (ph ? ' style="background-image:url(' + ph + ')"' : '') + '>' + (ph ? '' : '#') + '</div><span>' + esc(g.name) + '</span></button>'; }).join('');
     const sameGroup = !!(act && act.type === 'group' && act.id === pickTab);
     const foot = !pickTab ? 'Figurinhas são criadas pelo dono do grupo com 4 Clusterpoints.' : sameGroup
-      ? 'Neste grupo, <b>todos</b> podem usar estas figurinhas. As pequenas entram no campo de mensagem; as grandes são enviadas sozinhas.'
+      ? 'Neste grupo, <b>todos</b> podem usar estas figurinhas. As pequenas entram <b>na posição do cursor</b> do texto (use várias, na ordem que quiser); as grandes são enviadas sozinhas.'
       : (plus ? '✨ <b>Cluster+ ativo:</b> você pode usar figurinhas dos seus grupos em qualquer conversa.' : '🔒 Fora do grupo de origem, figurinhas são exclusivas do <b>Cluster+</b>. <button type="button" class="cpt-link" data-open-plus="1">Conhecer o Cluster+</button>');
     picker.innerHTML = '<div class="cpt-pk-head"><span>Figurinhas</span><button type="button" data-close="1" aria-label="Fechar">✕</button></div>' + (tabs ? '<div class="cpt-pk-tabs">' + tabs + '</div>' : '') +
       '<div class="cpt-pk-grid" id="cpt-pk-grid">' + (pickTab ? '<div class="cpt-pk-msg">Carregando...</div>' : '<div class="cpt-pk-msg">Nenhum dos seus grupos tem figurinhas ainda.<br>Com 4 Clusterpoints, o dono do grupo pode criá-las. <button type="button" class="cpt-link" data-open-store="1">Abrir a Constelação</button></div>') + '</div><div class="cpt-pk-foot">' + foot + '</div>';
@@ -8855,10 +8944,9 @@
     if (it.dataset.lock === 'level') { toast('Esta figurinha está bloqueada: o grupo perdeu o nível necessário.'); return; }
     const input = $('#message-input'); const text = ((input && input.value) || '').trim(); const size = it.dataset.size;
     closePicker();
-    if (size === 's') {   // V5.9.1: pequena fica no campo de mensagem; só vai quando a pessoa enviar
+    if (size === 's') {   // V5.9.3: pequena é inserida NA POSIÇÃO DO CURSOR do texto (várias por mensagem); só vai quando a pessoa enviar
       const im = it.querySelector('img');
-      setPending({ gid: pickTab, sid: it.dataset.sid, img: im ? im.src : '' });
-      if (input) { try { input.focus(); } catch (er) { /* ok */ } }
+      stkInsert({ gid: pickTab, sid: it.dataset.sid, img: im ? im.src : '' });
       return;
     }
     if (size === 'l' && text) toast('Figurinhas grandes são enviadas sozinhas. Seu texto continua na caixa de mensagem.');
@@ -8921,6 +9009,131 @@
     if (!pendingStk) return;
     const A = api(); const act = A && A.getActive(); const key = act ? act.type + ':' + act.id : '';
     if (key !== pendingKey) setPending(null);
+  }, 500);
+
+  /* ---------- V5.9.3: figurinhas pequenas NA POSIÇÃO DO CURSOR (várias por mensagem) ---------- */
+  const STK_OPEN = '\u3010\u263A', STK_CLOSE = '\u3011';
+  const STK_TOK_SRC = '\u3010\u263A(\\d+)\u3011';
+  const STK_MAX = 12;
+  const stkMap = new Map();
+  let stkSeq = 0, stkChatKey = '', stkSending = false, stkCaret = null;
+  const stkRe = () => new RegExp(STK_TOK_SRC, 'g');
+  const stkArea = msgInput && msgInput.parentElement;
+  const tray = document.createElement('div');
+  tray.id = 'cpt-stk-tray'; tray.hidden = true;
+  if (stkArea) {
+    if (getComputedStyle(stkArea).position === 'static') stkArea.style.position = 'relative';
+    stkArea.appendChild(tray);
+  }
+  function stkOrder() {
+    const out = []; const v = msgInput ? msgInput.value : ''; const re = stkRe(); let m;
+    while ((m = re.exec(v))) { const n = +m[1]; if (stkMap.has(n) && out.indexOf(n) < 0) out.push(n); }
+    return out;
+  }
+  function renderTray() {
+    const used = stkOrder();
+    Array.from(stkMap.keys()).forEach((n) => { if (used.indexOf(n) < 0) stkMap.delete(n); });
+    if (!used.length) { stkSeq = 0; tray.hidden = true; tray.innerHTML = ''; return; }
+    tray.innerHTML = used.map((n) => '<button type="button" class="cpt-stk-tb" data-n="' + n + '" title="Toque para remover" aria-label="Remover figurinha ' + n + '"><img alt="" src="' + stkMap.get(n).img + '"><i>' + n + '</i><b aria-hidden="true">✕</b></button>').join('');
+    tray.hidden = false;
+  }
+  /* Remove pedaços soltos de marcador (ex.: apagou só metade); mantém os marcadores inteiros. */
+  function stkClean(v) {
+    if (!/[\u3010\u3011\u263A]/.test(v)) return v;
+    return v.replace(stkRe(), (m, n) => '\u0001' + n + '\u0002')
+      .replace(/[\u3010\u3011]|\u263A\d*/g, '')
+      .replace(/\u0001(\d+)\u0002/g, (m, n) => STK_OPEN + n + STK_CLOSE);
+  }
+  function stkSync() {
+    if (!msgInput) return;
+    const before = msgInput.value; const cleaned = stkClean(before);
+    if (cleaned !== before) {
+      const c = msgInput.selectionStart == null ? cleaned.length : stkClean(before.slice(0, msgInput.selectionStart)).length;
+      msgInput.value = cleaned;
+      try { msgInput.setSelectionRange(c, c); } catch (er) { /* ok */ }
+    }
+    renderTray();
+  }
+  function stkInsert(item) {
+    if (!msgInput) return;
+    if (stkOrder().length >= STK_MAX) { toast('Máximo de ' + STK_MAX + ' figurinhas por mensagem.'); return; }
+    const A = api(); const act = A && A.getActive();
+    if (!stkMap.size) stkChatKey = act ? act.type + ':' + act.id : '';
+    const n = ++stkSeq; stkMap.set(n, item);
+    const v = msgInput.value; let s = v.length, e = v.length;
+    if (document.activeElement === msgInput && msgInput.selectionStart != null) { s = msgInput.selectionStart; e = msgInput.selectionEnd; }
+    else if (stkCaret) { s = Math.min(stkCaret.s, v.length); e = Math.min(stkCaret.e, v.length); }
+    const tok = STK_OPEN + n + STK_CLOSE;
+    msgInput.value = v.slice(0, s) + tok + v.slice(e);
+    const pos = s + tok.length;
+    try { msgInput.focus(); msgInput.setSelectionRange(pos, pos); } catch (er) { /* ok */ }
+    stkCaret = { s: pos, e: pos };
+    msgInput.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  if (msgInput) {
+    msgInput.addEventListener('blur', () => { stkCaret = { s: msgInput.selectionStart, e: msgInput.selectionEnd }; });
+    msgInput.addEventListener('input', stkSync);
+    /* Backspace / Delete ao lado de uma figurinha apaga ela inteira. */
+    msgInput.addEventListener('keydown', (e) => {
+      if ((e.key !== 'Backspace' && e.key !== 'Delete') || msgInput.selectionStart !== msgInput.selectionEnd) return;
+      const v = msgInput.value, c = msgInput.selectionStart; const back = e.key === 'Backspace';
+      const m = back ? new RegExp(STK_TOK_SRC + '$').exec(v.slice(0, c)) : new RegExp('^' + STK_TOK_SRC).exec(v.slice(c));
+      if (!m) return;
+      e.preventDefault();
+      const from = back ? c - m[0].length : c;
+      msgInput.value = v.slice(0, from) + v.slice(from + m[0].length);
+      try { msgInput.setSelectionRange(from, from); } catch (er) { /* ok */ }
+      msgInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  tray.addEventListener('click', (e) => {
+    const b = e.target.closest('.cpt-stk-tb'); if (!b || !msgInput) return;
+    const tok = STK_OPEN + b.dataset.n + STK_CLOSE; const i = msgInput.value.indexOf(tok);
+    if (i >= 0) msgInput.value = msgInput.value.slice(0, i) + msgInput.value.slice(i + tok.length);
+    stkMap.delete(+b.dataset.n);
+    msgInput.dispatchEvent(new Event('input', { bubbles: true }));
+    try { msgInput.focus(); } catch (er) { /* ok */ }
+  });
+  async function stkSend() {
+    const A = api(); if (!A || stkSending || !msgInput) return;
+    const v = msgInput.value; const parts = []; const re = stkRe(); let last = 0, m;
+    const pushText = (t) => { if (t) parts.push({ t: 'text', v: t }); };
+    while ((m = re.exec(v))) {
+      pushText(v.slice(last, m.index)); last = re.lastIndex;
+      const it = stkMap.get(+m[1]); if (it) parts.push({ t: 'stk', gid: it.gid, sid: it.sid });
+    }
+    pushText(v.slice(last));
+    if (parts.length && parts[0].t === 'text') { parts[0].v = parts[0].v.replace(/^\s+/, ''); if (!parts[0].v) parts.shift(); }
+    if (parts.length && parts[parts.length - 1].t === 'text') { const L = parts[parts.length - 1]; L.v = L.v.replace(/\s+$/, ''); if (!L.v) parts.pop(); }
+    stkSending = true;
+    try {
+      const r = await A.sendStickerRich(parts);
+      if (r === 'sent') {
+        msgInput.value = ''; stkMap.clear(); stkSeq = 0; stkCaret = null; renderTray();
+        msgInput.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        const bad = { 'need-plus': 'Fora do grupo de origem, figurinhas são exclusivas do Cluster+ ✨', level: 'Um dos grupos não tem mais o nível necessário para uma das figurinhas.', gone: 'Uma das figurinhas não existe mais. Toque nela (acima do campo) para remover.', 'not-member': 'Você não faz mais parte de um dos grupos dessas figurinhas.', 'no-chat': 'Abra uma conversa primeiro.', 'too-many': 'Máximo de ' + STK_MAX + ' figurinhas por mensagem.', 'too-long': 'O texto está grande demais para enviar junto com figurinhas.', large: 'Figurinhas grandes só podem ser enviadas sozinhas.', error: 'Não foi possível enviar a mensagem.' };
+        toast(bad[r] || bad.error);
+      }
+    } catch (er) { console.error(er); toast(errText(er)); }
+    stkSending = false;
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted || !e.target.closest('#btn-send') || !stkOrder().length) return;
+    e.preventDefault(); e.stopImmediatePropagation(); stkSend();
+  }, true);
+  document.addEventListener('keypress', (e) => {
+    if (e.key !== 'Enter' || e.target !== msgInput || e.isComposing || !stkOrder().length) return;
+    e.preventDefault(); e.stopImmediatePropagation(); stkSend();
+  }, true);
+  /* Trocou de conversa: as figurinhas do texto não vão junto. */
+  setInterval(() => {
+    if (!stkMap.size) return;
+    const A = api(); const act = A && A.getActive(); const key = act ? act.type + ':' + act.id : '';
+    if (key !== stkChatKey) {
+      if (msgInput) msgInput.value = msgInput.value.replace(stkRe(), '');
+      stkMap.clear(); stkSeq = 0; stkCaret = null; renderTray();
+    }
   }, 500);
 
   if (stkBtn) {
@@ -17985,6 +18198,18 @@
 #cpt-stk-chip:hover b, #cpt-stk-chip:focus-visible b { background: var(--accent-danger, #ff4d4d); }
 .chat-input-area.has-stk #message-input, #app-screen .chat-input-area.has-stk input#message-input { padding-right: 56px; }
 #app-screen .chat-input-area.has-stk #btn-send { opacity: 1 !important; }
+
+/* V5.9.3: várias figurinhas pequenas na posição escolhida */
+#cpt-stk-tray { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; max-height: 120px; overflow-y: auto; border-radius: 14px; background: var(--bg-input, #20222c); border: 1px solid rgba(194,107,255,0.45); box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+#cpt-stk-tray[hidden] { display: none; }
+.cpt-stk-tb { position: relative; width: 42px; height: 42px; padding: 3px; border-radius: 10px; border: 1px solid rgba(194,107,255,0.5); background: rgba(124,108,255,0.14); cursor: pointer; touch-action: manipulation; }
+.cpt-stk-tb img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.cpt-stk-tb i { position: absolute; left: 2px; top: 1px; font-style: normal; font-size: 0.6rem; font-weight: 800; line-height: 1.25; padding: 0 4px; border-radius: 6px; color: #fff; background: rgba(90,74,138,0.92); }
+.cpt-stk-tb b { position: absolute; right: -5px; top: -5px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; font-size: 0.5rem; line-height: 1; color: #fff; background: #5a4a8a; border: 1px solid rgba(255,255,255,0.25); }
+.cpt-stk-tb:hover b, .cpt-stk-tb:focus-visible b { background: var(--accent-danger, #ff4d4d); }
+.cc-stk-wrap.multi .cc-stk-box.inline { width: 2.3em; height: 2.3em; margin: 0 0.1em; vertical-align: -0.7em; }
+.cc-stk-wrap.multi.only .cc-stk-box.inline { width: 3.4em; height: 3.4em; vertical-align: -1em; }
+.cc-stk-wrap.multi { line-height: 1.5; }
 </style>
 <script id="clustercord-servicos-v59-js">
 /* ====================== V5.9 (ADITIVO) - SERVIÇOS + BARRA DE CLUSTERPOINTS ====================== */
