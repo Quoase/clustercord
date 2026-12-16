@@ -8828,7 +8828,7 @@
       return '<button type="button" class="cpt-pk-tab' + (id === pickTab ? ' on' : '') + '" data-gid="' + id + '"><div class="cpt-gav"' + (ph ? ' style="background-image:url(' + ph + ')"' : '') + '>' + (ph ? '' : '#') + '</div><span>' + esc(g.name) + '</span></button>'; }).join('');
     const sameGroup = !!(act && act.type === 'group' && act.id === pickTab);
     const foot = !pickTab ? 'Figurinhas são criadas pelo dono do grupo com 4 Clusterpoints.' : sameGroup
-      ? 'Neste grupo, <b>todos</b> podem usar estas figurinhas. As grandes são enviadas sozinhas.'
+      ? 'Neste grupo, <b>todos</b> podem usar estas figurinhas. As pequenas entram no campo de mensagem; as grandes são enviadas sozinhas.'
       : (plus ? '✨ <b>Cluster+ ativo:</b> você pode usar figurinhas dos seus grupos em qualquer conversa.' : '🔒 Fora do grupo de origem, figurinhas são exclusivas do <b>Cluster+</b>. <button type="button" class="cpt-link" data-open-plus="1">Conhecer o Cluster+</button>');
     picker.innerHTML = '<div class="cpt-pk-head"><span>Figurinhas</span><button type="button" data-close="1" aria-label="Fechar">✕</button></div>' + (tabs ? '<div class="cpt-pk-tabs">' + tabs + '</div>' : '') +
       '<div class="cpt-pk-grid" id="cpt-pk-grid">' + (pickTab ? '<div class="cpt-pk-msg">Carregando...</div>' : '<div class="cpt-pk-msg">Nenhum dos seus grupos tem figurinhas ainda.<br>Com 4 Clusterpoints, o dono do grupo pode criá-las. <button type="button" class="cpt-link" data-open-store="1">Abrir a Constelação</button></div>') + '</div><div class="cpt-pk-foot">' + foot + '</div>';
@@ -8855,6 +8855,12 @@
     if (it.dataset.lock === 'level') { toast('Esta figurinha está bloqueada: o grupo perdeu o nível necessário.'); return; }
     const input = $('#message-input'); const text = ((input && input.value) || '').trim(); const size = it.dataset.size;
     closePicker();
+    if (size === 's') {   // V5.9.1: pequena fica no campo de mensagem; só vai quando a pessoa enviar
+      const im = it.querySelector('img');
+      setPending({ gid: pickTab, sid: it.dataset.sid, img: im ? im.src : '' });
+      if (input) { try { input.focus(); } catch (er) { /* ok */ } }
+      return;
+    }
     if (size === 'l' && text) toast('Figurinhas grandes são enviadas sozinhas. Seu texto continua na caixa de mensagem.');
     try {
       const r = await A.sendSticker(pickTab, it.dataset.sid, size === 's' ? text : '');
@@ -8863,6 +8869,59 @@
       if (bad[r]) toast(bad[r]);
     } catch (er) { console.error(er); toast(errText(er)); }
   });
+
+  /* ---------- V5.9.1: figurinha pequena pendente no campo de mensagem ---------- */
+  const msgInput = $('#message-input');
+  let pendingStk = null; let pendingKey = ''; let sendingStk = false;
+  const chip = document.createElement('button');
+  chip.type = 'button'; chip.id = 'cpt-stk-chip'; chip.hidden = true;
+  chip.setAttribute('aria-label', 'Figurinha anexada à mensagem. Toque para remover.');
+  chip.title = 'Figurinha na mensagem. Toque para remover.';
+  if (msgInput) msgInput.insertAdjacentElement('afterend', chip);
+  function setPending(p) {
+    pendingStk = p || null;
+    const area = msgInput && msgInput.parentElement;
+    if (!pendingStk) { chip.hidden = true; chip.innerHTML = ''; if (area) area.classList.remove('has-stk'); pendingKey = ''; return; }
+    const A = api(); const act = A && A.getActive(); pendingKey = act ? act.type + ':' + act.id : '';
+    chip.innerHTML = '<img alt="Figurinha" src="' + pendingStk.img + '"><b aria-hidden="true">✕</b>';
+    chip.hidden = false;
+    if (area) {
+      area.classList.add('has-stk');
+      const gap = parseFloat(getComputedStyle(area).columnGap) || 0;
+      chip.style.marginLeft = -(gap + 38 + 8) + 'px';
+    }
+  }
+  chip.addEventListener('click', () => { setPending(null); if (msgInput) msgInput.focus(); });
+  async function sendPendingSticker() {
+    const A = api(); if (!A || !pendingStk || sendingStk) return;
+    sendingStk = true;
+    const p = pendingStk; const text = ((msgInput && msgInput.value) || '').trim();
+    try {
+      const r = await A.sendSticker(p.gid, p.sid, text);
+      if (r === 'sent' || r === 'sent-text') { if (msgInput) msgInput.value = ''; setPending(null); }
+      else {
+        const bad = { 'need-plus': 'Fora do grupo de origem, figurinhas são exclusivas do Cluster+ ✨', level: 'O grupo não tem mais o nível necessário para esta figurinha.', gone: 'Essa figurinha não existe mais.', 'not-member': 'Você não faz mais parte desse grupo.', 'no-chat': 'Abra uma conversa primeiro.', error: 'Não foi possível enviar a figurinha.' };
+        toast(bad[r] || bad.error);
+        if (r !== 'error' && r !== 'no-chat') setPending(null);
+      }
+    } catch (er) { console.error(er); toast(errText(er)); }
+    sendingStk = false;
+  }
+  /* Enviar (botão ou Enter) com figurinha pendente: manda texto + figurinha juntos. Captura antes do envio normal. */
+  document.addEventListener('click', (e) => {
+    if (!pendingStk || !e.isTrusted || !e.target.closest('#btn-send')) return;
+    e.preventDefault(); e.stopImmediatePropagation(); sendPendingSticker();
+  }, true);
+  document.addEventListener('keypress', (e) => {
+    if (!pendingStk || e.key !== 'Enter' || e.target !== msgInput) return;
+    e.preventDefault(); e.stopImmediatePropagation(); sendPendingSticker();
+  }, true);
+  /* Trocou de conversa: a figurinha pendente não vai junto. */
+  setInterval(() => {
+    if (!pendingStk) return;
+    const A = api(); const act = A && A.getActive(); const key = act ? act.type + ':' + act.id : '';
+    if (key !== pendingKey) setPending(null);
+  }, 500);
 
   if (stkBtn) {
     stkBtn.addEventListener('click', () => {
@@ -17917,6 +17976,15 @@
 .cc-stk-box.inline { display: inline-block; width: 1.95em; height: 1.95em; margin-left: 0.15em; vertical-align: -0.5em; line-height: 0; }
 .cc-stk-box.inline .cc-stk-img { width: 100%; height: 100%; display: block; }
 .cc-stk-box.inline.gone { width: auto; height: auto; padding: 0; vertical-align: baseline; line-height: inherit; font-style: italic; }
+
+/* V5.9.1: figurinha pequena pendente dentro do campo de mensagem */
+#cpt-stk-chip { position: relative; z-index: 2; flex: 0 0 38px; width: 38px; height: 38px; padding: 3px; border-radius: 12px; border: 1px solid rgba(194,107,255,0.6); background: rgba(124,108,255,0.16); cursor: pointer; display: grid; place-items: center; touch-action: manipulation; }
+#cpt-stk-chip[hidden] { display: none; }
+#cpt-stk-chip img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+#cpt-stk-chip b { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 0.55rem; line-height: 1; color: #fff; background: #5a4a8a; border: 1px solid rgba(255,255,255,0.25); }
+#cpt-stk-chip:hover b, #cpt-stk-chip:focus-visible b { background: var(--accent-danger, #ff4d4d); }
+.chat-input-area.has-stk #message-input, #app-screen .chat-input-area.has-stk input#message-input { padding-right: 56px; }
+#app-screen .chat-input-area.has-stk #btn-send { opacity: 1 !important; }
 </style>
 <script id="clustercord-servicos-v59-js">
 /* ====================== V5.9 (ADITIVO) - SERVIÇOS + BARRA DE CLUSTERPOINTS ====================== */
