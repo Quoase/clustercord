@@ -1949,6 +1949,7 @@
         <input type="file" id="chat-attach-input" accept="image/jpeg,image/png,image/webp,image/avif,image/bmp" hidden>
         <textarea id="message-input" rows="1" placeholder="Digite sua mensagem..."></textarea>
         <span id="cc-count" hidden></span>
+        <span id="cc-bot-note">🤖 Este canal é só de avisos automáticos. Não é possível responder.</span>
         <button class="btn-small" id="btn-send">Enviar</button>
       </div>
 
@@ -6338,6 +6339,8 @@
       const isRawSend = typeof rawText === 'string';
       const text = (isRawSend ? rawText : messageInput.value).trim();
       if (!text || !activeChat) return false;
+      if (currentUser === CC_BOT) return ccBroadcast(text, isRawSend);
+      if (activeChat.type === 'direct' && activeChat.id === CC_BOT) { alert('Não é possível enviar mensagens para o ClusterBOT.'); return false; }
 
       let messagePersisted = false;
       try {
@@ -6805,6 +6808,7 @@
     messageInput.addEventListener('focus', ccCount);
 
     /* ===== V6.3: limite de caracteres e formatação ===== */
+    var CC_BOT = 'ClusterBOT';
     function ccLimit() { return isClusterPlusActive(userProfile) ? 12000 : 8000; }
     function ccCount() {
       const el = document.getElementById('cc-count'), len = messageInput.value.length, max = ccLimit();
@@ -6883,7 +6887,15 @@
     }
     {
       const list = document.getElementById('chat-messages');
-      new MutationObserver(() => list.querySelectorAll('.message-bubble:not([data-cc-fmt])').forEach(ccFormat)).observe(list, { childList: true, subtree: true });
+      new MutationObserver(() => {
+        list.querySelectorAll('.message-bubble:not([data-cc-fmt])').forEach(ccFormat);
+        list.querySelectorAll('.message-bubble[data-cc-sender="ClusterBOT"]').forEach((b) => {
+          if (b.querySelector('.cc-auto')) return;
+          const tag = document.createElement('button');
+          tag.type = 'button'; tag.disabled = true; tag.className = 'cc-auto'; tag.textContent = '🤖 Automática';
+          b.prepend(tag);
+        });
+      }).observe(list, { childList: true, subtree: true });
     }
 
     /* ===== V5.6.1: editar / apagar a própria mensagem (somente até 5 minutos após o envio) =====
@@ -7360,6 +7372,7 @@
       };
 
       ccRerenderMessages = () => renderMessages([...lastRenderedMsgs]);
+      document.body.classList.toggle('cc-bot-chat', activeChat.type === 'direct' && activeChat.id === CC_BOT && currentUser !== CC_BOT);
 
       if (activeChat.type === 'direct') {
         const chatId = [currentUser, activeChat.id].sort().join("_");
@@ -8041,6 +8054,36 @@
     }
 
     // Grava a mensagem; se as Rules ainda não aceitarem o campo "mentions", reenvia sem ele (a menção continua avisando).
+    /* ===== V6.5: ClusterBOT (mensagens automáticas para todos) ===== */
+    async function ccBroadcast(text, isRawSend) {
+      if (!confirm('Enviar esta mensagem automática para todos os usuários?')) return false;
+      try {
+        const snap = await getDocs(collection(db, 'users'));
+        const targets = snap.docs.filter((d) => d.id !== CC_BOT && d.data().uid && !(d.data().blockedUsers || []).includes(CC_BOT));
+        let sent = 0;
+        for (let i = 0; i < targets.length; i += 20) {
+          const results = await Promise.allSettled(targets.slice(i, i + 20).map(async (d) => {
+            await addDoc(collection(db, 'messages'), {
+              sender: CC_BOT, senderUid: authenticatedUid, text: text, timestamp: serverTimestamp(),
+              chatId: [CC_BOT, d.id].sort().join('_'), receiver: d.id, receiverUid: d.data().uid
+            });
+            try {
+              await updateDoc(doc(db, 'users', d.id), { contacts: arrayUnion(CC_BOT) });
+              await ccBumpUnread(d.id, directUnreadKey(CC_BOT), false);
+            } catch (e) { console.warn('Aviso não atualizado para', d.id, e); }
+          }));
+          sent += results.filter((r) => r.status === 'fulfilled').length;
+        }
+        if (!isRawSend && sent) { messageInput.value = ''; ccCount(); }
+        alert(`Mensagem enviada para ${sent} de ${targets.length} usuários.`);
+        return sent > 0;
+      } catch (err) {
+        console.error('Erro no envio automático:', err);
+        alert(`Não foi possível enviar a mensagem: ${err?.code || err?.message || 'erro desconhecido'}`);
+        return false;
+      }
+    }
+
     async function ccAddMessageDoc(msgData) {
       try {
         return await addDoc(collection(db, "messages"), msgData);
@@ -9426,6 +9469,12 @@
   .message-wrapper.sent .message-bubble a.cc-link { color: #00249c !important; }
   .message-wrapper .message-bubble.cc-ghost { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--text-main) !important; }
   .message-wrapper .message-bubble.cc-ghost a.cc-link { color: #3b92ff !important; }
+</style>
+<style>
+  .message-bubble button.cc-auto { display: block; margin: 0 0 4px; padding: 1px 8px; border: 0; border-radius: 99px; background: #5b4bd6; color: #fff !important; font-size: .65rem; font-weight: 700; cursor: default; opacity: 1; }
+  #cc-bot-note { display: none; flex: 1; text-align: center; font-size: .85rem; opacity: .7; }
+  body.cc-bot-chat #cc-bot-note { display: block; }
+  body.cc-bot-chat .chat-input-area > :is(textarea, #btn-send, #chat-gif-plus, #chat-attach-btn, #cc-sticker-btn, #cc-count, [id*="video"]) { display: none !important; }
 </style>
 </body>
 </html>
