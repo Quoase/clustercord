@@ -9476,6 +9476,12 @@
   body.cc-bot-chat #cc-bot-note { display: block; }
   body.cc-bot-chat .chat-input-area > :is(textarea, #btn-send, #chat-gif-plus, #chat-attach-btn, #cc-sticker-btn, #cc-count, [id*="video"]) { display: none !important; }
 </style>
+<script>
+  /* V6.6: Shift+Enter sempre quebra linha; nenhum outro atalho de Enter intercepta. */
+  ['keydown', 'keypress'].forEach((type) => window.addEventListener(type, (e) => {
+    if (e.key === 'Enter' && e.shiftKey && e.target && e.target.id === 'message-input') e.stopImmediatePropagation();
+  }, true));
+</script>
 </body>
 </html>
 <!-- RESPONSIVE LAYER (ADITIVO: não substitui nem altera o código existente) -->
