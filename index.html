@@ -6848,42 +6848,58 @@
     }
     function ccFormat(bubble) {
       if (bubble.dataset.ccFmt) return;
-      let scope = bubble;
-      if ((bubble.dataset.messageText || '').startsWith('↩ Respondendo a: ')) {
-        scope = bubble.querySelector('.reply-answer-text');
+      // Mensagem com figurinha: o texto fica dentro de .cc-stk-text, em uma ou várias partes.
+      let parts = [...bubble.querySelectorAll('.cc-stk-text')];
+      const withSticker = parts.length > 0;
+      if (!withSticker) {
+        let scope = bubble;
+        if ((bubble.dataset.messageText || '').startsWith('↩ Respondendo a: ')) scope = bubble.querySelector('.reply-answer-text');
         if (!scope) return;
+        parts = [scope];
       }
-      const nodes = [...scope.childNodes].filter((n) => n.nodeType === 3 && n.nodeValue.trim());
-      if (!nodes.length) return;
-      bubble.dataset.ccFmt = '1';
-      let text = nodes.map((n) => n.nodeValue).join(''), rainbow = false, m;
-      while ((m = /^\s*(>>|["“]!#(?!["”])) ?/.exec(text))) {
-        if (m[1] === '>>') bubble.classList.add('cc-ghost'); else rainbow = true;
-        text = text.slice(m[0].length);
-      }
-      const box = document.createElement('span');
-      box.className = 'cc-fmt';
-      const lines = text.split('\n');
-      lines.forEach((line, i) => {
-        const big = line.startsWith('# ');
-        const target = big ? document.createElement('span') : box;
-        if (big) { target.className = 'cc-big'; box.append(target); }
-        ccInline(target, big ? line.slice(2) : line);
-        if (!big && i < lines.length - 1) box.append('\n');
+      let rainbow = false, color = 0;   // rainbow vale só até a próxima quebra de linha
+      parts.forEach((scope, index) => {
+        const nodes = [...scope.childNodes].filter((n) => n.nodeType === 3 && n.nodeValue.trim());
+        if (!nodes.length) return;
+        bubble.dataset.ccFmt = '1';
+        let text = nodes.map((n) => n.nodeValue).join(''), m;
+        if (index === 0 && (!withSticker || !scope.previousSibling)) {
+          while ((m = /^\s*>> ?/.exec(text))) {
+            bubble.classList.add('cc-ghost');
+            text = text.slice(m[0].length);
+          }
+        }
+        const box = document.createElement('span');
+        box.className = 'cc-fmt';
+        const lines = text.split('\n');
+        lines.forEach((line, i) => {
+          // depois de uma figurinha, o começo da parte não é o começo da linha
+          const lineStart = !(withSticker && i === 0 && scope.previousSibling);
+          if (lineStart) {
+            const mark = /^\s*["“]!#(?!["”]) ?/.exec(line);
+            rainbow = !!mark;
+            if (mark) line = line.slice(mark[0].length);
+          }
+          const big = lineStart && line.startsWith('# ');
+          const target = document.createElement('span');
+          if (big) target.className = 'cc-big';
+          ccInline(target, big ? line.slice(2) : line);
+          if (rainbow) {
+            const w = document.createTreeWalker(target, NodeFilter.SHOW_TEXT), all = [];
+            while (w.nextNode()) all.push(w.currentNode);
+            all.forEach((n) => n.replaceWith(...Array.from(n.nodeValue, (ch) => {
+              if (!ch.trim()) return ch;
+              const s = document.createElement('span');
+              s.style.color = 'hsl(' + (color++ * 37) % 360 + ',90%,55%)'; s.textContent = ch;
+              return s;
+            })));
+          }
+          box.append(target);
+          if ((!big || withSticker) && i < lines.length - 1) box.append('\n');
+        });
+        nodes[0].replaceWith(box);
+        nodes.slice(1).forEach((n) => n.remove());
       });
-      if (rainbow) {
-        const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), all = [];
-        while (w.nextNode()) all.push(w.currentNode);
-        let i = 0;
-        all.forEach((n) => n.replaceWith(...Array.from(n.nodeValue, (ch) => {
-          if (!ch.trim()) return ch;
-          const s = document.createElement('span');
-          s.style.color = 'hsl(' + (i++ * 37) % 360 + ',90%,55%)'; s.textContent = ch;
-          return s;
-        })));
-      }
-      nodes[0].replaceWith(box);
-      nodes.slice(1).forEach((n) => n.remove());
     }
     {
       const list = document.getElementById('chat-messages');
@@ -9465,6 +9481,7 @@
   #cc-count.over { color: #ff5c5c; opacity: 1; font-weight: 700; }
   .cc-fmt { white-space: pre-wrap; }
   .cc-big { display: block; font-size: 5em; line-height: 1.1; }
+  .cc-stk-wrap .cc-big { display: inline; }
   .message-bubble a.cc-link { color: #5aa9ff !important; text-decoration: underline; }
   .message-wrapper.sent .message-bubble a.cc-link { color: #00249c !important; }
   .message-wrapper .message-bubble.cc-ghost { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--text-main) !important; }
