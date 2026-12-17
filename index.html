@@ -1238,7 +1238,7 @@
       gap: 0.8rem;
     }
 
-    .chat-input-area input {
+    .chat-input-area :is(input, textarea) {
       flex: 1;
       padding: 0.8rem 1rem;
       background: var(--bg-input);
@@ -1895,6 +1895,13 @@
                 <div class="cp-benefit-sub">Coloque uma foto ou um GIF na parte de cima do seu perfil, que todo mundo vê ao abrir a sua conversa.</div>
               </div>
             </li>
+            <li class="cp-benefit">
+              <div class="cp-benefit-ico" aria-hidden="true"><span class="cp-x6">12k</span></div>
+              <div>
+                <div class="cp-benefit-title">Mensagens maiores <span class="cp-soon cc-active">Ativo</span></div>
+                <div class="cp-benefit-sub">Envie até 12 mil caracteres por mensagem (sem o Cluster+ o limite é 8 mil).</div>
+              </div>
+            </li>
           </ul>
         </div>
 
@@ -1940,7 +1947,8 @@
         </button>
         <button type="button" id="cc-sticker-btn" class="chat-gif-plus cpt-stk-btn" title="Figurinhas" aria-label="Abrir figurinhas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-8-8h3a5 5 0 0 1 5 5z"/><path d="M20 12c-4 0-8 0-8 8"/><circle cx="9" cy="10" r="0.8"/><path d="M8.5 14c1.6 1.4 3.4 1.4 5 0"/></svg></button>
         <input type="file" id="chat-attach-input" accept="image/jpeg,image/png,image/webp,image/avif,image/bmp" hidden>
-        <input type="text" id="message-input" placeholder="Digite sua mensagem...">
+        <textarea id="message-input" rows="1" placeholder="Digite sua mensagem..."></textarea>
+        <span id="cc-count" hidden></span>
         <button class="btn-small" id="btn-send">Enviar</button>
       </div>
 
@@ -6304,6 +6312,7 @@
       const isRawSend = typeof rawText === 'string';
       const text = (isRawSend ? rawText : messageInput.value).trim();
       if (!text || !activeChat) return Promise.resolve(false);
+      if (!isRawSend && ccTooLong(text)) return Promise.resolve(false);
 
       const sendKey = JSON.stringify([
         activeChat.type,
@@ -6388,7 +6397,7 @@
       }
 
       await awardClustercoin();
-      if (!isRawSend) messageInput.value = '';
+      if (!isRawSend) { messageInput.value = ''; ccCount(); }
 
       if (activeChat.type === 'direct') {
         const recSnap = await getDoc(doc(db, "users", activeChat.id));
@@ -6791,7 +6800,91 @@
     });
 
     btnSend.addEventListener('click', sendMessage);
-    messageInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+    messageInput.addEventListener('keypress', (e) => { if (e.key === 'Enter' && !e.shiftKey && !window.matchMedia('(pointer: coarse)').matches) { e.preventDefault(); sendMessage(); } });
+    messageInput.addEventListener('input', ccCount);
+    messageInput.addEventListener('focus', ccCount);
+
+    /* ===== V6.3: limite de caracteres e formatação ===== */
+    function ccLimit() { return isClusterPlusActive(userProfile) ? 12000 : 8000; }
+    function ccCount() {
+      const el = document.getElementById('cc-count'), len = messageInput.value.length, max = ccLimit();
+      el.hidden = !len; el.textContent = len + '/' + max; el.classList.toggle('over', len > max);
+      messageInput.style.height = 'auto';
+      if (len) messageInput.style.height = Math.min(messageInput.scrollHeight, 140) + 'px';
+      else messageInput.style.height = '';
+    }
+    function ccTooLong(text) {
+      if (text.length <= ccLimit()) return false;
+      alert(isClusterPlusActive(userProfile) ? 'A mensagem passou do limite de 12000 caracteres.' : 'A mensagem passou do limite de 8000 caracteres. Com o Cluster+ o limite é de 12000.');
+      return true;
+    }
+    function ccUrl(s) {
+      try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }
+    }
+    function ccInline(parent, text) {
+      const re = /["“]([^"“”\n]*)["”]|\*\*(.+?)\*\*|\(([^()\n]+)\)\[([^\[\]\s]+)\]/g;
+      let last = 0, m;
+      while ((m = re.exec(text))) {
+        if (m[1] !== undefined) {
+          const shortcut = /\*\*.+?\*\*|^\s*(# |>>)|!#|\([^()]+\)\[[^\[\]]+\]/.test(m[1]);
+          parent.append(text.slice(last, m.index), shortcut ? m[1] : m[0]);
+          last = m.index + m[0].length;
+          continue;
+        }
+        const href = m[4] ? ccUrl(m[4]) : null;
+        if (m[4] && !href) continue;
+        parent.append(text.slice(last, m.index));
+        const el = document.createElement(href ? 'a' : 'strong');
+        if (href) { el.className = 'cc-link'; el.href = href; el.target = '_blank'; el.rel = 'noopener noreferrer'; el.title = href; el.textContent = m[3]; }
+        else ccInline(el, m[2]);
+        parent.append(el);
+        last = m.index + m[0].length;
+      }
+      parent.append(text.slice(last));
+    }
+    function ccFormat(bubble) {
+      if (bubble.dataset.ccFmt) return;
+      let scope = bubble;
+      if ((bubble.dataset.messageText || '').startsWith('↩ Respondendo a: ')) {
+        scope = bubble.querySelector('.reply-answer-text');
+        if (!scope) return;
+      }
+      const nodes = [...scope.childNodes].filter((n) => n.nodeType === 3 && n.nodeValue.trim());
+      if (!nodes.length) return;
+      bubble.dataset.ccFmt = '1';
+      let text = nodes.map((n) => n.nodeValue).join(''), rainbow = false, m;
+      while ((m = /^\s*(>>|["“]!#(?!["”])) ?/.exec(text))) {
+        if (m[1] === '>>') bubble.classList.add('cc-ghost'); else rainbow = true;
+        text = text.slice(m[0].length);
+      }
+      const box = document.createElement('span');
+      box.className = 'cc-fmt';
+      const lines = text.split('\n');
+      lines.forEach((line, i) => {
+        const big = line.startsWith('# ');
+        const target = big ? document.createElement('span') : box;
+        if (big) { target.className = 'cc-big'; box.append(target); }
+        ccInline(target, big ? line.slice(2) : line);
+        if (!big && i < lines.length - 1) box.append('\n');
+      });
+      if (rainbow) {
+        const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), all = [];
+        while (w.nextNode()) all.push(w.currentNode);
+        let i = 0;
+        all.forEach((n) => n.replaceWith(...Array.from(n.nodeValue, (ch) => {
+          if (!ch.trim()) return ch;
+          const s = document.createElement('span');
+          s.style.color = 'hsl(' + (i++ * 37) % 360 + ',90%,55%)'; s.textContent = ch;
+          return s;
+        })));
+      }
+      nodes[0].replaceWith(box);
+      nodes.slice(1).forEach((n) => n.remove());
+    }
+    {
+      const list = document.getElementById('chat-messages');
+      new MutationObserver(() => list.querySelectorAll('.message-bubble:not([data-cc-fmt])').forEach(ccFormat)).observe(list, { childList: true, subtree: true });
+    }
 
     /* ===== V5.6.1: editar / apagar a própria mensagem (somente até 5 minutos após o envio) =====
        - Qualquer pessoa edita/apaga SÓ as próprias mensagens dentro de 5 min.
@@ -6855,6 +6948,7 @@
         return 'expired';
       }
       const finalText = split.prefix ? `${split.prefix}\n${trimmed}` : trimmed;
+      if (ccTooLong(finalText)) return 'invalid';
       if (finalText === String(msg.text || '')) { ccCancelMessageEdit(); return 'same'; }
 
       const payload = { text: finalText, edited: true, editedAt: serverTimestamp() };
@@ -8059,8 +8153,9 @@
         }
 
         let hitsMe = false;
-        Array.from(scope.childNodes).forEach(node => {
-          if (node.nodeType !== Node.TEXT_NODE) return;
+        const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT), textNodes = [];
+        while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('a, .cc-edited-tag, button')) textNodes.push(walker.currentNode);
+        textNodes.forEach(node => {
           const built = ccBuildMentionFragment(node.nodeValue || '', memberMap, isGroup, currentUser);
           if (!built) return;
           if (built.hitsMe) hitsMe = true;
@@ -9321,6 +9416,17 @@
   window.addEventListener('cp-groups-updated', () => refreshAll(false));
 })();
 </script>
+<style>
+  textarea#message-input { resize: none; font: inherit; max-height: 140px; overflow-y: auto; min-width: 0; }
+  #cc-count { font-size: .7rem; opacity: .7; align-self: center; white-space: nowrap; }
+  #cc-count.over { color: #ff5c5c; opacity: 1; font-weight: 700; }
+  .cc-fmt { white-space: pre-wrap; }
+  .cc-big { display: block; font-size: 5em; line-height: 1.1; }
+  .message-bubble a.cc-link { color: #5aa9ff !important; text-decoration: underline; }
+  .message-wrapper.sent .message-bubble a.cc-link { color: #00249c !important; }
+  .message-wrapper .message-bubble.cc-ghost { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--text-main) !important; }
+  .message-wrapper .message-bubble.cc-ghost a.cc-link { color: #3b92ff !important; }
+</style>
 </body>
 </html>
 <!-- RESPONSIVE LAYER (ADITIVO: não substitui nem altera o código existente) -->
@@ -9516,7 +9622,7 @@
       flex-shrink: 0;
     }
 
-    .chat-input-area input {
+    .chat-input-area :is(input, textarea) {
       min-width: 0;
       font-size: 16px;
     }
@@ -12894,7 +13000,7 @@
       font-size: 26px;
     }
 
-    #app-screen .chat-input-area input#message-input {
+    #app-screen .chat-input-area :is(input, textarea)#message-input {
       height: 44px;
       padding: 0 1.1rem;
       border: 0;
