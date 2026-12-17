@@ -1612,6 +1612,7 @@
             <div id="my-bio" class="user-bio">Clique para editar perfil</div>
           </div>
         </div>
+        <button type="button" class="cco-gear" id="btn-options" aria-label="Abrir Opções" title="Opções"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <button class="btn-small btn-secondary" id="btn-logout">Sair</button>
       </div>
 
@@ -1634,12 +1635,6 @@
           <span class="cpt-sidebar-icon" aria-hidden="true">✦</span>
           <span>Constelação <span style="color:var(--text-muted);font-weight:600">· Clusterpoints</span></span>
           <span class="cpt-sidebar-arrow">›</span>
-        </button>
-        <button type="button" class="svc-sidebar-button" id="btn-services" aria-label="Abrir Serviços">
-          <span class="svc-sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></span>
-          <span>Serviços</span>
-          <span class="svc-sidebar-sub">Loja · Cluster+ · Pontos</span>
-          <span class="svc-sidebar-arrow">›</span>
         </button>
         <button class="btn-small btn-secondary" id="btn-create-group-modal">+ Criar Novo Grupo</button>
       </div>
@@ -2256,7 +2251,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { 
       getFirestore, doc, setDoc, getDoc, updateDoc, collection, addDoc, 
       query, where, onSnapshot, serverTimestamp, arrayUnion, arrayRemove, increment, 
@@ -2324,6 +2319,16 @@
     let voiceLastCalibratedSeen = null;
     let voiceAuthToken = null;
     let voiceSnapshotHandler = null;
+    /* V5.10: qualidade/frequência com que EU quero ver as transmissões dos outros (cada espectador recebe um envio próprio) */
+    const CC_VIEW_HEIGHTS = [144, 480, 720, 1080];
+    function ccNormPref(p) {
+      const h = Number(p && p.h), fps = Number(p && p.fps);
+      return { h: CC_VIEW_HEIGHTS.includes(h) ? h : 0, fps: (fps === 30 || fps === 60) ? fps : 0 };
+    }
+    let ccViewPref = (() => { try { return ccNormPref(JSON.parse(localStorage.getItem('cc_view_quality') || 'null')); } catch (e) { return ccNormPref(null); } })();
+    let ccViewPrefWriteAt = 0;
+    const voiceRemotePrefs = new Map();
+    const voiceRemotePrefKeys = new Map();
     let lastVoiceSnapshot = null;
     let lastVoiceLiveKey = '';
     let lastGroupPresenceSnapshot = null;
@@ -2879,6 +2884,7 @@
         if (docSnap.exists()) {
           userProfile = docSnap.data();
           window.__clustercordUserProfile = userProfile;
+          ccCheckSessionToken(userProfile);
           window.dispatchEvent(new CustomEvent('clustercord-profile-updated'));
           myNameEl.innerText = userProfile.nick || currentUser || "Usuário";
           myBioEl.innerText = userProfile.bio || "Sem bio";
@@ -3136,6 +3142,7 @@
         result = 'purchased';
       });
 
+      if (result === 'purchased') ccLogPurchase({ kind: 'frame', label: ({ christmas_frame_2026: 'Moldura de Natal', cluster_frame_12: 'Moldura Cluster', admin_frame_9000: 'Moldura ADM' })[frameId] || 'Moldura', coins: Number(price) });
       return result;
     }
 
@@ -3802,6 +3809,7 @@
         tx.update(ref, { clustercoins: Math.round((coins - CP_PRICE_COINS) * 10) / 10, clusterPoints: cpOwned(d) + 1 });
         result = 'bought';
       });
+      if (result === 'bought') ccLogPurchase({ kind: 'point', label: '1 Clusterpoint', coins: CP_PRICE_COINS });
       return result;
     }
 
@@ -5530,15 +5538,28 @@
 
     // Em malha, a mesma tela sobe uma vez para cada espectador. Limita o bitrate por
     // conexão para a internet de quem transmite não saturar (o que fazia só alguns verem).
-    async function tuneVoiceScreenSender(peer) {
+    async function tuneVoiceScreenSender(peer, nick) {
       try {
         const sender = peer && peer.videoSender;
         if (!sender || !sender.track) return;
         const params = sender.getParameters();
         if (!params.encodings || !params.encodings.length) return; // ainda não negociado
         const peers = Math.max(1, voicePeers.size);
-        params.encodings[0].maxBitrate = Math.max(700000, Math.min(isMobileDevice() ? 1500000 : 2500000, Math.floor(6000000 / peers)));
-        if (isMobileDevice()) params.encodings[0].maxFramerate = 15;
+        const enc = params.encodings[0];
+        enc.maxBitrate = Math.max(700000, Math.min(isMobileDevice() ? 1500000 : 2500000, Math.floor(6000000 / peers)));
+        if (isMobileDevice()) enc.maxFramerate = 15;
+        // V5.10: preferência de quem ASSISTE (Opções > Qualidade & Frequência)
+        const pref = nick ? voiceRemotePrefs.get(nick) : null;
+        const srcH = (sender.track.getSettings && sender.track.getSettings().height) || 0;
+        if (pref && pref.h && srcH) {
+          enc.scaleResolutionDownBy = Math.max(1, srcH / pref.h);
+          const cap = { 144: 150000, 480: 900000, 720: 1800000, 1080: 3200000 }[pref.h] * (pref.fps === 60 ? 1.5 : 1);
+          enc.maxBitrate = Math.max(80000, Math.min(enc.maxBitrate, cap));
+        } else {
+          enc.scaleResolutionDownBy = 1;
+        }
+        if (pref && pref.fps) enc.maxFramerate = isMobileDevice() ? Math.min(15, pref.fps) : pref.fps;
+        else if (!isMobileDevice()) delete enc.maxFramerate;
         await sender.setParameters(params);
       } catch (e) {
         /* ajuste opcional: ignora se o navegador não permitir */
@@ -5691,7 +5712,7 @@
             if (pc.connectionState === 'disconnected') restartVoicePeerSoon(remoteNick, pc);
           }, 8000);
         } else if (state === 'connected' && isScreenSharing) {
-          tuneVoiceScreenSender(peer);
+          tuneVoiceScreenSender(peer, remoteNick);
         }
       };
 
@@ -5901,7 +5922,8 @@
                 user: d.id,
                 muted: !!data.muted,
                 sharingScreen: !!data.sharingScreen,
-                watching: data.watching || null
+                watching: data.watching || null,
+                viewPref: data.viewPref || null
               });
             }
           });
@@ -5937,6 +5959,24 @@
           }
           voicePrevNicks = currentNicks;
           voicePrevStates = currentStates;
+
+          // V5.10: aplica a preferência de qualidade de cada espectador e publica a minha
+          const prefChanged = [];
+          users.forEach((u) => {
+            if (u.user === currentUser) return;
+            const raw = u.viewPref ? JSON.stringify(ccNormPref(u.viewPref)) : 'null';
+            if (voiceRemotePrefKeys.get(u.user) !== raw) {
+              voiceRemotePrefKeys.set(u.user, raw);
+              voiceRemotePrefs.set(u.user, u.viewPref ? ccNormPref(u.viewPref) : null);
+              prefChanged.push(u.user);
+            }
+          });
+          prefChanged.forEach((n) => { const pr = voicePeers.get(n); if (pr && isScreenSharing) tuneVoiceScreenSender(pr, n); });
+          const meEntry = users.find((u) => u.user === currentUser);
+          if (meEntry && JSON.stringify(ccNormPref(meEntry.viewPref)) !== JSON.stringify(ccViewPref) && Date.now() - ccViewPrefWriteAt > 15000) {
+            ccViewPrefWriteAt = Date.now();
+            updateVoiceParticipantState({ viewPref: ccViewPref });
+          }
 
           showVoicePanel(groupId, channelName, users);
           if (voiceJoinShowPending) showVoiceView();
@@ -6398,6 +6438,22 @@
       }
     }
 
+    window.__ccViewQuality = {
+      get: () => ({ h: ccViewPref.h, fps: ccViewPref.fps }),
+      async set(h, fps) {
+        ccViewPref = ccNormPref({ h, fps });
+        try { localStorage.setItem('cc_view_quality', JSON.stringify(ccViewPref)); } catch (e) { /* ok */ }
+        if (!activeVoiceChannel || !currentUser) return { status: 'idle' };
+        try {
+          await updateDoc(doc(db, 'voiceRooms', activeVoiceChannel.groupId, 'participants', currentUser), { viewPref: ccViewPref });
+          return { status: 'applied' };
+        } catch (e) {
+          console.warn('Não foi possível avisar quem transmite sobre a qualidade escolhida:', e);
+          return { status: 'local' };
+        }
+      }
+    };
+
 
     // ===== V5.5: transmissão de tela no celular (site + APK) =====
     // APK: o app nativo captura a tela (MediaProjection) e envia quadros JPEG para window.__ccNativeFrame.
@@ -6674,7 +6730,7 @@
           }
         }
 
-        voicePeers.forEach(peer => { tuneVoiceScreenSender(peer); });
+        voicePeers.forEach((peer, peerNick) => { tuneVoiceScreenSender(peer, peerNick); });
 
         isScreenSharing = true;
         createVoiceScreenSurface(currentUser, localScreenStream, { local: true });
@@ -7371,6 +7427,109 @@
         }
       });
     })();
+
+    /* ===== V5.10: API da tela de Opções (perfil, planos, conta, sessões) ===== */
+    let ccKicking = false;
+    const ccTokKey = () => 'cc_tok_' + currentUser;
+    // "Sair de todos os dispositivos": cada aparelho guarda o código de sessão que viu; se o código da conta mudar, ele sai.
+    function ccCheckSessionToken(p) {
+      if (!currentUser || ccKicking) return;
+      try {
+        const remote = String((p && p.sessionToken) || '');
+        const local = localStorage.getItem(ccTokKey());
+        if (local === null) { localStorage.setItem(ccTokKey(), remote); return; }
+        if (local === remote) return;
+        ccKicking = true;
+        (async () => {
+          try { await leaveVoiceChannel(false); } catch (_) { /* ok */ }
+          try { await signOut(auth); } catch (_) { /* ok */ }
+          localStorage.removeItem('clustercord_user');
+          alert('Sua conta foi desconectada neste aparelho (saída de todos os dispositivos). Entre novamente.');
+          location.reload();
+        })();
+      } catch (_) { /* ok */ }
+    }
+    async function ccRotateSessionToken() {
+      const arr = new Uint8Array(12); crypto.getRandomValues(arr);
+      const tok = Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+      const key = ccTokKey(); const old = localStorage.getItem(key);
+      localStorage.setItem(key, tok);   // antes de gravar: este aparelho não pode se expulsar
+      try { await updateDoc(doc(db, 'users', currentUser), { sessionToken: tok }); return true; }
+      catch (e) {
+        console.warn('Não foi possível gravar o código de sessão:', e);
+        if (old === null) localStorage.removeItem(key); else localStorage.setItem(key, old);
+        return false;
+      }
+    }
+    async function ccReauth(cur) {
+      const user = auth.currentUser;
+      if (!user || !currentUser) throw Object.assign(new Error('sem sessão'), { code: 'cc/no-user' });
+      if (!cur) throw Object.assign(new Error('senha vazia'), { code: 'cc/empty-password' });
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email || authEmailForNick(currentUser), cur));
+      return user;
+    }
+    function ccAuthMessage(err) {
+      const c = String((err && err.code) || '');
+      if (c.includes('empty-password')) return 'Digite a senha atual.';
+      if (c.includes('wrong-password') || c.includes('invalid-credential') || c.includes('invalid-login')) return 'Senha atual incorreta.';
+      if (c.includes('weak-password')) return 'A nova senha é muito fraca. Use pelo menos 6 caracteres.';
+      if (c.includes('too-many-requests')) return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+      if (c.includes('network')) return 'Sem conexão. Verifique sua internet.';
+      if (c.includes('no-user')) return 'Você precisa estar logado.';
+      return 'Não foi possível concluir agora. Tente novamente.';
+    }
+    function ccReadLocalPurchases() {
+      try { const a = JSON.parse(localStorage.getItem('cc_purchases_' + currentUser) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+    }
+    function ccLogPurchase(e) {
+      if (!currentUser) return;
+      const entry = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), kind: String(e.kind || ''), label: String(e.label || ''), coins: Number(e.coins) || 0, money: Number(e.money) || 0 };
+      try { const list = ccReadLocalPurchases(); list.push(entry); localStorage.setItem('cc_purchases_' + currentUser, JSON.stringify(list.slice(-100))); } catch (er) { /* ok */ }
+      updateDoc(doc(db, 'users', currentUser), { purchaseLog: arrayUnion(entry) }).catch(() => {});   // melhor esforço: o histórico também fica na conta
+    }
+    window.__ccOptionsApi = {
+      nick: () => currentUser,
+      purchases() {
+        const seen = new Set(); const out = [];
+        const add = (x) => { if (x && x.id && !seen.has(x.id)) { seen.add(x.id); out.push(x); } };
+        (Array.isArray(userProfile.purchaseLog) ? userProfile.purchaseLog : []).forEach(add);
+        ccReadLocalPurchases().forEach(add);
+        return out.sort((a, b) => (b.at || 0) - (a.at || 0));
+      },
+      async saveProfile({ bio, photoUrl, file, removePhoto }) {
+        if (!currentUser) throw new Error('Você precisa estar logado.');
+        let photo = userProfile.photo || '';
+        if (file) {
+          if (!window.__ccIsPhotoFile(file)) throw new Error('Só é possível enviar fotos (JPG, PNG ou WEBP).');
+          const compressed = await compressImage(file);
+          if (!compressed) throw new Error('Não foi possível abrir esta foto. Tente outra.');
+          photo = compressed;
+        } else if (removePhoto) {
+          photo = '';
+        } else if (typeof photoUrl === 'string' && photoUrl.trim()) {
+          const u = photoUrl.trim();
+          if (!/^(https?:\/\/|data:image\/)/i.test(u)) throw new Error('O link da foto precisa começar com http:// ou https://');
+          photo = u;
+        }
+        await updateDoc(doc(db, 'users', currentUser), { bio: String(bio || '').trim().slice(0, 160), photo });
+        return true;
+      },
+      async changePassword(cur, nw, alsoRevoke) {
+        if (!nw || nw.length < 6) throw Object.assign(new Error('fraca'), { code: 'auth/weak-password' });
+        const user = await ccReauth(cur);
+        await updatePassword(user, nw);
+        const revoked = alsoRevoke ? await ccRotateSessionToken() : null;
+        return { ok: true, revoked };
+      },
+      async revokeSessions(cur) {
+        const user = await ccReauth(cur);
+        const tokenOk = await ccRotateSessionToken();
+        let authOk = false;
+        try { await updatePassword(user, cur); authOk = true; } catch (e) { console.warn('Não foi possível renovar as credenciais:', e); }
+        return { tokenOk, authOk };
+      },
+      errorMessage: ccAuthMessage
+    };
 
     function compressImage(file) {
       return new Promise((resolve) => {
@@ -18239,32 +18398,8 @@
   }
   window.__ccServices = { open: openService, close: closeServices };
 
-  Object.keys(SVC).forEach((k) => {
-    const v = $(SVC[k].view);
-    if (!v || !v.firstElementChild) return;
-    const nav = document.createElement('nav');
-    nav.className = 'svc-tabs';
-    nav.setAttribute('role', 'tablist');
-    nav.setAttribute('aria-label', 'Serviços');
-    nav.innerHTML = Object.keys(SVC).map((t) =>
-      '<button type="button" role="tab" class="svc-tab svc-' + t + (t === k ? ' on' : '') + '" data-svc="' + t + '" aria-selected="' + (t === k) + '"><span aria-hidden="true">' + SVC[t].ico + '</span>' + SVC[t].label + '</button>'
-    ).join('');
-    nav.addEventListener('click', (e) => { const b = e.target.closest('[data-svc]'); if (b && b.dataset.svc !== k) openService(b.dataset.svc); });
-    v.firstElementChild.insertAdjacentElement('afterend', nav);
-  });
-
-  const sidebarBtn = $('#btn-services');
-  if (sidebarBtn) sidebarBtn.addEventListener('click', () => openService(last));
-
   const tabbar = $('#clustercord-tabbar');
   if (tabbar) {
-    const tab = document.createElement('button');
-    tab.type = 'button';
-    tab.className = 'cc-tab';
-    tab.dataset.tab = 'services';
-    tab.innerHTML = '<span class="cc-tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></span>Serviços';
-    tab.addEventListener('click', () => openService(last));
-    tabbar.appendChild(tab);
     tabbar.addEventListener('click', (e) => { const t = e.target.closest('.cc-tab'); if (t && t.dataset.tab === 'chats') closeServices(); });
   }
 
@@ -18305,5 +18440,320 @@
   ['cp-group-updated', 'cp-groups-updated', 'clustercord-profile-updated'].forEach((ev) => window.addEventListener(ev, () => { sig = ''; renderBar(); }));
   const nameEl = $('#active-chat-name');
   if (nameEl) new MutationObserver(renderBar).observe(nameEl, { childList: true, characterData: true, subtree: true });
+})();
+</script>
+
+<style id="clustercord-opcoes-v510-css">
+/* ====================== V5.10 - TELA DE OPÇÕES (engrenagem) ====================== */
+#btn-clusterstore, #btn-clusterplus, #btn-clusterpoints, #btn-services, .svc-tabs, .cc-tab[data-tab="services"] { display: none !important; }
+.cco-gear { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-muted); display: grid; place-items: center; cursor: pointer; margin-right: 0.4rem; transition: 0.2s; touch-action: manipulation; }
+.cco-gear svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.4s; }
+.cco-gear:hover, .cco-gear:focus-visible { color: #fff; border-color: rgba(124,108,255,0.7); }
+.cco-gear:hover svg { transform: rotate(60deg); }
+#cc-opts { position: fixed; inset: 0; z-index: 2500; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(8,9,13,0.74); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+#cc-opts[hidden] { display: none; }
+.cco-shell { width: min(980px, 100%); height: min(680px, 100%); display: flex; overflow: hidden; border-radius: 20px; border: 1px solid var(--border-color); background: var(--bg-dark, #14151b); box-shadow: 0 30px 80px rgba(0,0,0,0.55); color: var(--text-main); }
+.cco-nav { flex: 0 0 250px; display: flex; flex-direction: column; min-height: 0; background: rgba(0,0,0,0.18); border-right: 1px solid var(--border-color); }
+.cco-nav-title { flex: 0 0 auto; padding: 1rem 1.1rem 0.6rem; font-size: 1.05rem; font-weight: 900; letter-spacing: 0.02em; }
+.cco-nav-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0.2rem 0.6rem 1rem; scrollbar-width: thin; }
+.cco-group { margin: 0.9rem 0.5rem 0.3rem; font-size: 0.68rem; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+.cco-item { width: 100%; display: flex; align-items: center; gap: 0.65rem; padding: 0.7rem 0.75rem; margin-bottom: 0.2rem; border: 1px solid transparent; border-radius: 12px; background: none; color: var(--text-muted); font: inherit; font-size: 0.88rem; font-weight: 700; text-align: left; cursor: pointer; touch-action: manipulation; transition: 0.15s; }
+.cco-item span.i { width: 1.4rem; text-align: center; font-size: 1.05rem; }
+.cco-item .go { margin-left: auto; opacity: 0.55; }
+.cco-item:hover { color: var(--text-main); background: rgba(255,255,255,0.05); }
+.cco-item.on { color: #fff; background: linear-gradient(135deg, rgba(124,108,255,0.5), rgba(124,108,255,0.16)); border-color: rgba(124,108,255,0.7); }
+.cco-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.cco-head { flex: 0 0 auto; display: flex; align-items: center; gap: 0.6rem; padding: 0.85rem 1.1rem; border-bottom: 1px solid var(--border-color); }
+.cco-head h2 { flex: 1; margin: 0; font-size: 1.1rem; font-weight: 900; }
+.cco-head button { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); font-size: 1rem; cursor: pointer; touch-action: manipulation; }
+#cco-back { display: none; }
+.cco-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1.1rem 1.2rem 2rem; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.cco-body h4 { margin: 1.3rem 0 0.5rem; font-size: 0.78rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.cco-body h4:first-child { margin-top: 0; }
+.cco-body label.f { display: block; margin: 0.8rem 0 0.3rem; font-size: 0.78rem; font-weight: 700; color: var(--text-muted); }
+.cco-body input[type="text"], .cco-body input[type="password"], .cco-body input[type="url"] { width: 100%; box-sizing: border-box; padding: 0.7rem 0.85rem; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); font: inherit; font-size: 0.9rem; }
+.cco-body input:focus { outline: none; border-color: rgba(124,108,255,0.8); }
+.cco-card { padding: 0.9rem 1rem; border-radius: 14px; border: 1px solid var(--border-color); background: rgba(255,255,255,0.03); margin-bottom: 0.7rem; }
+.cco-prof { display: flex; align-items: center; gap: 0.9rem; }
+.cco-av { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 1.6rem; font-weight: 900; background: #3a3d52 center / cover no-repeat; position: relative; }
+.cco-prof b { display: block; font-size: 1rem; }
+.cco-prof small { display: block; color: var(--text-muted); margin-top: 0.15rem; overflow-wrap: anywhere; }
+.cco-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.cco-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.6rem 0.95rem; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); font: inherit; font-size: 0.84rem; font-weight: 800; cursor: pointer; touch-action: manipulation; transition: 0.15s; }
+.cco-btn:hover:not(:disabled) { border-color: rgba(124,108,255,0.7); }
+.cco-btn:disabled { opacity: 0.55; cursor: wait; }
+.cco-btn.sm { padding: 0.4rem 0.7rem; font-size: 0.78rem; }
+.cco-primary { margin-top: 1rem; width: 100%; padding: 0.8rem; border: 0; border-radius: 12px; font: inherit; font-size: 0.92rem; font-weight: 900; color: #fff; cursor: pointer; background: linear-gradient(135deg, #7c6cff, #a855f7); touch-action: manipulation; }
+.cco-primary:disabled { opacity: 0.6; cursor: wait; }
+.cco-danger { margin-top: 0.8rem; width: 100%; padding: 0.8rem; border-radius: 12px; border: 1px solid rgba(255,77,77,0.6); background: rgba(255,77,77,0.12); color: #ff9a9a; font: inherit; font-weight: 900; cursor: pointer; touch-action: manipulation; }
+.cco-danger:disabled { opacity: 0.6; cursor: wait; }
+.cco-link { background: none; border: 0; padding: 0; color: #c9a4ff; text-decoration: underline; cursor: pointer; font: inherit; }
+.cco-msg { min-height: 1.2em; margin-top: 0.6rem; font-size: 0.82rem; line-height: 1.4; }
+.cco-msg.ok { color: #6ee7a8; } .cco-msg.err { color: #ff8a8a; } .cco-msg.warn { color: #ffd479; }
+.cco-hint { font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; margin-top: 0.4rem; }
+.cco-empty { padding: 0.9rem; text-align: center; color: var(--text-muted); font-size: 0.85rem; }
+.cco-frame { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.55rem 0.75rem; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 0.4rem; font-weight: 700; font-size: 0.88rem; }
+.cco-frame em { font-style: normal; font-size: 0.68rem; padding: 1px 6px; border-radius: 6px; background: rgba(124,108,255,0.3); margin-left: 0.3rem; }
+.cco-stat { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; }
+.cco-stat b.big { font-size: 1.15rem; }
+.cco-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 900; }
+.cco-pill.on { background: rgba(110,231,168,0.18); color: #6ee7a8; } .cco-pill.off { background: rgba(255,255,255,0.08); color: var(--text-muted); }
+.cco-hist { display: flex; align-items: center; gap: 0.7rem; padding: 0.65rem 0.8rem; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 0.4rem; }
+.cco-hist .i { font-size: 1.2rem; }
+.cco-hist div { flex: 1; min-width: 0; font-size: 0.86rem; font-weight: 700; }
+.cco-hist small { display: block; color: var(--text-muted); font-weight: 500; font-size: 0.74rem; }
+.cco-hist .v { flex: 0 0 auto; font-weight: 900; color: #ffd479; font-size: 0.84rem; }
+.cco-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 0.5rem; }
+.cco-opt { padding: 0.75rem 0.5rem; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); font: inherit; font-weight: 900; font-size: 0.95rem; text-align: center; cursor: pointer; touch-action: manipulation; transition: 0.15s; }
+.cco-opt small { display: block; margin-top: 0.2rem; font-size: 0.68rem; font-weight: 600; color: var(--text-muted); }
+.cco-opt:hover { border-color: rgba(124,108,255,0.6); }
+.cco-opt.on { border-color: rgba(124,108,255,0.95); background: linear-gradient(135deg, rgba(124,108,255,0.5), rgba(168,85,247,0.22)); color: #fff; }
+.cco-chk { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.8rem; font-size: 0.84rem; color: var(--text-main); }
+@media (max-width: 760px) {
+  #cc-opts { padding: 0; }
+  .cco-shell { width: 100%; height: 100%; border-radius: 0; border: 0; }
+  .cco-nav { flex: 1 1 auto; border-right: 0; padding-top: env(safe-area-inset-top, 0px); }
+  .cco-main { display: none; padding-top: env(safe-area-inset-top, 0px); }
+  .cco-shell[data-view="main"] .cco-nav { display: none; }
+  .cco-shell[data-view="main"] .cco-main { display: flex; flex: 1 1 auto; }
+  #cco-back { display: inline-block; }
+  .cco-nav-title { display: flex; align-items: center; justify-content: space-between; }
+  .cco-nav-close { display: inline-block !important; }
+  .cco-body { padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px)); }
+}
+.cco-nav-close { display: none; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .cco-gear svg { transition: none; } }
+</style>
+
+<script id="clustercord-opcoes-v510-js">
+(() => {
+  'use strict';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const app = $('#app-screen');
+  if (!app) return;
+  const O = () => window.__ccOptionsApi || null;
+  const prof = () => window.__clustercordUserProfile || {};
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const FRAMES = { christmas_frame_2026: 'Moldura de Natal', cluster_frame_12: 'Moldura Cluster', admin_frame_9000: 'Moldura ADM' };
+  const SECTIONS = [
+    { id: 'profile', ico: '👤', label: 'Perfil & Personalização' },
+    { id: 'plans', ico: '💳', label: 'Planos & Assinaturas' },
+    { id: 'quality', ico: '📺', label: 'Qualidade & Frequência' },
+    { id: 'account', ico: '🔒', label: 'Conta' },
+    { group: 'Clusterservices' },
+    { id: 'plus', ico: '★', label: 'Cluster+', svc: '#btn-clusterplus' },
+    { id: 'store', ico: '◈', label: 'Clusterstore', svc: '#btn-clusterstore' },
+    { id: 'points', ico: '✦', label: 'Clusterpoints', svc: '#btn-clusterpoints' }
+  ];
+  const mobile = () => window.matchMedia('(max-width: 760px)').matches;
+
+  const ov = document.createElement('div');
+  ov.id = 'cc-opts'; ov.hidden = true;
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Opções');
+  ov.innerHTML =
+    '<div class="cco-shell" data-view="nav">' +
+      '<nav class="cco-nav" aria-label="Opções"><div class="cco-nav-title"><span>⚙ Opções</span><button type="button" class="cco-nav-close" aria-label="Fechar">✕</button></div>' +
+        '<div class="cco-nav-scroll" id="cco-nav-scroll">' +
+        SECTIONS.map((x) => x.group
+          ? '<div class="cco-group">' + x.group + '</div>'
+          : '<button type="button" class="cco-item" data-sec="' + x.id + '"><span class="i" aria-hidden="true">' + x.ico + '</span>' + x.label + (x.svc ? '<span class="go" aria-hidden="true">›</span>' : '') + '</button>').join('') +
+        '</div></nav>' +
+      '<section class="cco-main"><header class="cco-head"><button type="button" id="cco-back" aria-label="Voltar">←</button><h2 id="cco-title"></h2><button type="button" id="cco-close" aria-label="Fechar">✕</button></header><div class="cco-body" id="cco-body"></div></section>' +
+    '</div>';
+  document.body.appendChild(ov);
+  const shell = $('.cco-shell', ov), body = $('#cco-body', ov), title = $('#cco-title', ov);
+  let current = null;
+
+  function say(el, text, kind) { if (!el) return; el.textContent = text || ''; el.className = 'cco-msg' + (kind ? ' ' + kind : ''); }
+
+  /* ---------------- Perfil & Personalização ---------------- */
+  function viewProfile() {
+    const p = prof(); const nick = (O() && O().nick()) || p.nick || '';
+    const owned = Array.isArray(p.ownedFrames) ? p.ownedFrames.filter((id) => FRAMES[id]) : [];
+    const frames = owned.length
+      ? owned.map((id) => '<div class="cco-frame"><span>' + esc(FRAMES[id]) + (p.equippedFrame === id ? '<em>equipada</em>' : '') + '</span><button type="button" class="cco-btn sm" data-frame="' + id + '">' + (p.equippedFrame === id ? 'Desequipar' : 'Equipar') + '</button></div>').join('')
+      : '<div class="cco-empty">Você ainda não tem molduras. <button type="button" class="cco-link" data-go="store">Ver a Clusterstore</button></div>';
+    const url = /^https?:\/\//i.test(p.photo || '') ? p.photo : '';
+    return '<h4>Como seu perfil aparece</h4>' +
+      '<div class="cco-card cco-prof"><div class="cco-av" id="cco-av"></div><div><b>' + esc(p.nick || nick) + '</b><small id="cco-bio-prev">' + esc(p.bio || 'Sem bio') + '</small></div></div>' +
+      '<h4>Editar</h4><label class="f" for="cco-bio">Bio</label><input type="text" id="cco-bio" maxlength="160" placeholder="Ex: Desenvolvedor Front-End" value="' + esc(p.bio || '') + '">' +
+      '<label class="f">Foto de perfil</label><div class="cco-row"><label class="cco-btn" for="cco-file">📷 Escolher foto</label><input type="file" id="cco-file" accept="image/jpeg,image/png,image/webp,image/avif,image/bmp" hidden><button type="button" class="cco-btn" id="cco-photo-clear">Remover foto</button></div>' +
+      '<label class="f" for="cco-url">Ou use o link de uma imagem</label><input type="url" id="cco-url" placeholder="https://link-da-imagem.png" value="' + esc(url) + '">' +
+      '<button type="button" class="cco-primary" id="cco-save">Salvar perfil</button><div class="cco-msg" id="cco-prof-msg" role="status"></div>' +
+      '<h4>Molduras</h4>' + frames +
+      '<h4>Temas e fundo</h4><div class="cco-card"><div class="cco-hint" style="margin:0 0 0.6rem">Escolha o tema do app e o fundo personalizado (Cluster+).</div><button type="button" class="cco-btn" data-go="themes">🎨 Abrir temas e fundo</button></div>';
+  }
+  function bindProfile() {
+    const p = prof(); const av = $('#cco-av', body);
+    const paintAv = (img) => {
+      av.style.backgroundImage = img ? 'url("' + String(img).replace(/"/g, '%22') + '")' : 'none';
+      av.textContent = img ? '' : String(p.nick || (O() && O().nick()) || 'U').charAt(0).toUpperCase();
+    };
+    paintAv(p.photo || '');
+    try { if (window.__clustercordApplyFrame) window.__clustercordApplyFrame(av, p); } catch (e) { /* ok */ }
+    let file = null, removed = false, blobUrl = '';
+    const msg = $('#cco-prof-msg', body);
+    $('#cco-file', body).addEventListener('change', (e) => {
+      file = e.target.files && e.target.files[0] || null; removed = false;
+      if (file) { if (blobUrl) URL.revokeObjectURL(blobUrl); blobUrl = URL.createObjectURL(file); paintAv(blobUrl); say(msg, 'Foto escolhida. Toque em "Salvar perfil".', ''); }
+    });
+    $('#cco-photo-clear', body).addEventListener('click', () => { file = null; removed = true; $('#cco-file', body).value = ''; $('#cco-url', body).value = ''; paintAv(''); say(msg, 'A foto será removida ao salvar.', 'warn'); });
+    $('#cco-url', body).addEventListener('input', (e) => { const v = e.target.value.trim(); if (/^https?:\/\//i.test(v)) { file = null; removed = false; paintAv(v); } });
+    $('#cco-bio', body).addEventListener('input', (e) => { $('#cco-bio-prev', body).textContent = e.target.value.trim() || 'Sem bio'; });
+    $('#cco-save', body).addEventListener('click', async (e) => {
+      const b = e.currentTarget; b.disabled = true; say(msg, 'Salvando...', '');
+      try {
+        await O().saveProfile({ bio: $('#cco-bio', body).value, photoUrl: $('#cco-url', body).value, file, removePhoto: removed });
+        say(msg, 'Perfil salvo! ✨', 'ok'); file = null; removed = false;
+      } catch (er) { console.error(er); say(msg, er && er.message ? er.message : 'Não foi possível salvar o perfil.', 'err'); }
+      b.disabled = false;
+    });
+    body.querySelectorAll('[data-frame]').forEach((btn) => btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try { await window.__clustercordClusterstore.equipFrame(btn.dataset.frame); } catch (er) { console.error(er); }
+      setTimeout(() => { if (current === 'profile') render('profile'); }, 450);
+    }));
+  }
+
+  /* ---------------- Planos & Assinaturas ---------------- */
+  function fmtCoins(n) { n = Number(n) || 0; return (Math.round(n * 10) / 10).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+  function viewPlans() {
+    const p = prof(); const until = Number(p.clusterPlusUntil || 0); const active = Number.isFinite(until) && until > Date.now();
+    const days = active ? Math.ceil((until - Date.now()) / 86400000) : 0;
+    const A = window.__clustercordClusterPoints; let pts = 0;
+    try { pts = A ? A.owned(p) : 0; } catch (e) { pts = 0; }
+    const hist = (O() ? O().purchases() : []);
+    const icon = { frame: '🖼️', point: '✦', plus: '★' };
+    const histHtml = hist.length ? hist.map((h) => '<div class="cco-hist"><span class="i">' + (icon[h.kind] || '🛒') + '</span><div>' + esc(h.label) + '<small>' + new Date(h.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + '</small></div><span class="v">' + (h.money ? 'R$ ' + Number(h.money).toFixed(2).replace('.', ',') : '−' + fmtCoins(h.coins) + ' coins') + '</span></div>').join('')
+      : '<div class="cco-empty">Nenhuma compra registrada ainda.</div>';
+    const loggedLabels = new Set(hist.filter((h) => h.kind === 'frame').map((h) => h.label));
+    const legacy = (Array.isArray(p.ownedFrames) ? p.ownedFrames : []).filter((id) => FRAMES[id] && !loggedLabels.has(FRAMES[id]));
+    const legacyHtml = legacy.length ? '<h4>Itens que você já possui</h4>' + legacy.map((id) => '<div class="cco-hist"><span class="i">🖼️</span><div>' + esc(FRAMES[id]) + '<small>Comprada antes do histórico existir</small></div><span class="v">sua</span></div>').join('') : '';
+    return '<h4>Cluster+</h4><div class="cco-card"><div class="cco-stat"><div><span class="cco-pill ' + (active ? 'on' : 'off') + '">' + (active ? 'ATIVO' : 'INATIVO') + '</span>' +
+      '<div class="cco-hint" style="margin-top:0.5rem">' + (active ? 'Válido até <b>' + new Date(until).toLocaleDateString('pt-BR') + '</b> · ' + days + (days === 1 ? ' dia restante' : ' dias restantes') : 'Você ainda não tem o Cluster+ ativo.') + '</div></div>' +
+      '<button type="button" class="cco-btn" data-go="plus">' + (active ? 'Ver benefícios' : 'Conhecer o Cluster+') + '</button></div></div>' +
+      '<h4>Saldo</h4><div class="cco-card"><div class="cco-stat"><span>Clustercoins</span><b class="big">' + fmtCoins(p.clustercoins) + '</b></div></div>' +
+      '<div class="cco-card"><div class="cco-stat"><span>Clusterpoints que você possui</span><b class="big">' + pts + '</b></div></div>' +
+      '<h4>Histórico de compras</h4>' + histHtml + legacyHtml +
+      '<div class="cco-hint">Compras com Clustercoins ou dinheiro feitas daqui em diante aparecem nesta lista. A compra com dinheiro (R$) ainda não está disponível.</div>';
+  }
+
+  /* ---------------- Qualidade & Frequência ---------------- */
+  function viewQuality() {
+    const q = window.__ccViewQuality ? window.__ccViewQuality.get() : { h: 0, fps: 0 };
+    const res = [[0, 'Automática', 'Qualidade original'], [144, '144p', 'Economiza dados'], [480, '480p', 'Conexão fraca'], [720, '720p', 'Equilibrado'], [1080, '1080p', 'Mais nítida']];
+    const fps = [[0, 'Automática', 'Original'], [30, '30 fps', 'Mais estável'], [60, '60 fps', 'Mais fluido']];
+    const btn = (kind, v, a, b2, cur) => '<button type="button" class="cco-opt' + (cur === v ? ' on' : '') + '" data-' + kind + '="' + v + '">' + a + '<small>' + b2 + '</small></button>';
+    return '<div class="cco-hint" style="margin:0 0 0.9rem">Define como você <b>assiste</b> as transmissões de tela dos outros. Quem transmite ajusta o envio só para você, então escolher uma qualidade menor também gasta menos internet.</div>' +
+      '<h4>Resolução</h4><div class="cco-opts" id="cco-res">' + res.map((r) => btn('h', r[0], r[1], r[2], q.h)).join('') + '</div>' +
+      '<h4>Frequência de quadros</h4><div class="cco-opts" id="cco-fps">' + fps.map((r) => btn('fps', r[0], r[1], r[2], q.fps)).join('') + '</div>' +
+      '<div class="cco-card" style="margin-top:1rem"><div class="cco-stat"><span>Valendo agora</span><b id="cco-q-now"></b></div></div><div class="cco-msg" id="cco-q-msg" role="status"></div>' +
+      '<div class="cco-hint">60 fps só aparece se quem transmite estiver capturando a 60 fps (celulares transmitem a no máximo 15 fps). A escolha fica salva neste aparelho.</div>';
+  }
+  function bindQuality() {
+    const QV = window.__ccViewQuality; const msg = $('#cco-q-msg', body);
+    const now = () => { const q = QV ? QV.get() : { h: 0, fps: 0 }; $('#cco-q-now', body).textContent = (q.h ? q.h + 'p' : 'Resolução automática') + ' · ' + (q.fps ? q.fps + ' fps' : 'fps automático'); };
+    now();
+    const mark = () => { const q = QV.get(); body.querySelectorAll('[data-h]').forEach((b) => b.classList.toggle('on', Number(b.dataset.h) === q.h)); body.querySelectorAll('[data-fps]').forEach((b) => b.classList.toggle('on', Number(b.dataset.fps) === q.fps)); now(); };
+    body.querySelectorAll('.cco-opt').forEach((b) => b.addEventListener('click', async () => {
+      if (!QV) { say(msg, 'Recurso indisponível agora. Recarregue a página.', 'err'); return; }
+      const q = QV.get(); const h = b.dataset.h != null ? Number(b.dataset.h) : q.h; const f = b.dataset.fps != null ? Number(b.dataset.fps) : q.fps;
+      const r = await QV.set(h, f); mark();
+      if (r.status === 'applied') say(msg, 'Aplicado! Vale agora para a transmissão que você está assistindo.', 'ok');
+      else if (r.status === 'idle') say(msg, 'Salvo! Será aplicado quando você entrar em uma chamada.', 'ok');
+      else say(msg, 'Salvo neste aparelho, mas não consegui avisar quem transmite agora (o Firestore recusou o campo viewPref).', 'warn');
+    }));
+  }
+
+  /* ---------------- Conta ---------------- */
+  function viewAccount() {
+    return '<h4>Alterar senha</h4><div class="cco-card"><label class="f" for="cco-cur">Senha atual</label><input type="password" id="cco-cur" autocomplete="current-password">' +
+      '<label class="f" for="cco-new">Nova senha</label><input type="password" id="cco-new" autocomplete="new-password" placeholder="Mínimo de 6 caracteres">' +
+      '<label class="f" for="cco-con">Confirmar nova senha</label><input type="password" id="cco-con" autocomplete="new-password">' +
+      '<label class="cco-chk"><input type="checkbox" id="cco-also" checked> Sair também de todos os outros dispositivos</label>' +
+      '<button type="button" class="cco-primary" id="cco-pw">Alterar senha</button><div class="cco-msg" id="cco-pw-msg" role="status"></div></div>' +
+      '<h4>Dispositivos</h4><div class="cco-card"><div class="cco-hint" style="margin:0">Desconecta sua conta de <b>todos os outros aparelhos e navegadores</b> (este continua conectado). Use se perdeu um aparelho ou suspeita que alguém entrou na sua conta.</div>' +
+      '<label class="f" for="cco-cur2">Senha atual</label><input type="password" id="cco-cur2" autocomplete="current-password">' +
+      '<button type="button" class="cco-danger" id="cco-revoke">Sair de todos os dispositivos</button><div class="cco-msg" id="cco-rv-msg" role="status"></div></div>';
+  }
+  function bindAccount() {
+    const A = O(); const m1 = $('#cco-pw-msg', body), m2 = $('#cco-rv-msg', body);
+    $('#cco-pw', body).addEventListener('click', async (e) => {
+      const b = e.currentTarget; const cur = $('#cco-cur', body).value, nw = $('#cco-new', body).value, con = $('#cco-con', body).value;
+      if (!cur || !nw || !con) { say(m1, 'Preencha todos os campos.', 'err'); return; }
+      if (nw.length < 6) { say(m1, 'A nova senha precisa ter pelo menos 6 caracteres.', 'err'); return; }
+      if (nw !== con) { say(m1, 'A confirmação não é igual à nova senha.', 'err'); return; }
+      b.disabled = true; say(m1, 'Alterando...', '');
+      try {
+        const r = await A.changePassword(cur, nw, $('#cco-also', body).checked);
+        ['#cco-cur', '#cco-new', '#cco-con'].forEach((q) => { $(q, body).value = ''; });
+        say(m1, 'Senha alterada com sucesso!' + (r.revoked === true ? ' Os outros dispositivos foram desconectados.' : r.revoked === false ? ' (Não consegui desconectar os outros dispositivos agora.)' : ''), r.revoked === false ? 'warn' : 'ok');
+      } catch (er) { console.error(er); say(m1, A.errorMessage(er), 'err'); }
+      b.disabled = false;
+    });
+    $('#cco-revoke', body).addEventListener('click', async (e) => {
+      const b = e.currentTarget; const cur = $('#cco-cur2', body).value;
+      if (!cur) { say(m2, 'Digite a senha atual para confirmar.', 'err'); return; }
+      if (!window.confirm('Desconectar sua conta de todos os outros dispositivos?')) return;
+      b.disabled = true; say(m2, 'Desconectando...', '');
+      try {
+        const r = await A.revokeSessions(cur); $('#cco-cur2', body).value = '';
+        if (r.tokenOk) say(m2, 'Pronto! Todos os outros dispositivos serão desconectados em instantes.', 'ok');
+        else if (r.authOk) say(m2, 'As credenciais foram renovadas: os outros aparelhos saem em até 1 hora (o aviso imediato foi recusado pelo Firestore).', 'warn');
+        else say(m2, 'Não foi possível desconectar os outros dispositivos agora. Tente novamente.', 'err');
+      } catch (er) { console.error(er); say(m2, A.errorMessage(er), 'err'); }
+      b.disabled = false;
+    });
+  }
+
+  const VIEWS = { profile: [viewProfile, bindProfile], plans: [viewPlans, () => {}], quality: [viewQuality, bindQuality], account: [viewAccount, bindAccount] };
+  function render(id) {
+    const v = VIEWS[id]; if (!v) return;
+    current = id;
+    body.innerHTML = v[0](); v[1]();
+    body.scrollTop = 0;
+    title.textContent = (SECTIONS.find((x) => x.id === id) || {}).label || '';
+    ov.querySelectorAll('.cco-item').forEach((b) => b.classList.toggle('on', b.dataset.sec === id));
+    body.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+  }
+  function go(where) {
+    if (where === 'themes') { close(); const b = $('#btn-clusterplus'); if (b) b.click(); setTimeout(() => { const t = $('#clusterplus-view [data-cc-tab="themes"]'); if (t) t.click(); }, 400); return; }
+    const sec = SECTIONS.find((x) => x.id === where && x.svc); if (!sec) return;
+    close(); const b = $(sec.svc); if (b) b.click();
+  }
+  function select(id) {
+    const sec = SECTIONS.find((x) => x.id === id); if (!sec) return;
+    if (sec.svc) { go(id); return; }
+    render(id); shell.dataset.view = 'main';
+  }
+  function open(id) {
+    ov.hidden = false;
+    if (id && VIEWS[id]) { render(id); shell.dataset.view = 'main'; }
+    else if (mobile()) { shell.dataset.view = 'nav'; ov.querySelectorAll('.cco-item').forEach((b) => b.classList.remove('on')); body.innerHTML = ''; title.textContent = ''; current = null; }
+    else { render('profile'); shell.dataset.view = 'main'; }
+  }
+  function close() { ov.hidden = true; current = null; body.innerHTML = ''; }
+
+  $('#cco-nav-scroll', ov).addEventListener('click', (e) => { const b = e.target.closest('.cco-item'); if (b) select(b.dataset.sec); });
+  $('#cco-close', ov).addEventListener('click', close);
+  $('.cco-nav-close', ov).addEventListener('click', close);
+  $('#cco-back', ov).addEventListener('click', () => { shell.dataset.view = 'nav'; });
+  ov.addEventListener('mousedown', (e) => { if (e.target === ov && !mobile()) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !ov.hidden) close(); });
+  window.addEventListener('clustercord-profile-updated', () => { if (!ov.hidden && current === 'plans') render('plans'); });
+  window.addEventListener('resize', () => { if (!ov.hidden && !mobile() && !current) render('profile'); });
+
+  const gear = $('#btn-options');
+  if (gear) gear.addEventListener('click', () => open());
+
+  const tabbar = $('#clustercord-tabbar');
+  if (tabbar) {
+    const tab = document.createElement('button');
+    tab.type = 'button'; tab.className = 'cc-tab'; tab.dataset.tab = 'options';
+    tab.innerHTML = '<span class="cc-tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>Opções';
+    tab.addEventListener('click', () => open());
+    tabbar.appendChild(tab);
+  }
+  window.__ccOptions = { open, close };
 })();
 </script>
