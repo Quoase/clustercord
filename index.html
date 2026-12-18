@@ -2906,7 +2906,7 @@
           }
           myAvatarEl.dataset.clustercordAvatarNick = currentUser;
           window.__clustercordApplyFrame?.(myAvatarEl, userProfile);
-          renderSidebar();
+          renderSidebar({ fromSnapshot: true });
         }
       });
 
@@ -3962,14 +3962,50 @@
       }
     }
 
-    function renderSidebar() {
-      contactListEl.innerHTML = '<div class="section-title cc-t-dm">Directs</div><div id="cc-dm-box"></div><div class="section-title cc-t-gr">Grupos</div><div id="cc-group-box"></div>';
-      const dmBox = contactListEl.querySelector('#cc-dm-box');
-      const groupBox = contactListEl.querySelector('#cc-group-box');
+    // V6.9: "assinatura" do que a barra lateral realmente mostra. Se um aviso do seu perfil (presença,
+    // digitação etc.) chegar sem mudar nada disso, a lista não é redesenhada (era o que fazia piscar).
+    function ccSidebarSignature() {
+      const contacts = [...new Set((userProfile.contacts || []).filter(n => typeof n === 'string' && n.trim()))];
+      const people = contacts.map((n) => {
+        const d = usersCache[n] || {};
+        return [n, d.bio || '', d.photo ? d.photo.length : 0, d.equippedFrame || ''];
+      });
+      return JSON.stringify([
+        contacts, people, userProfile.unreadCounts || {},
+        activeChat ? activeChat.type + ':' + activeChat.id : ''
+      ]);
+    }
+
+    function renderSidebar(opts) {
+      const sig = ccSidebarSignature();
+      if (opts && opts.fromSnapshot && sig === renderSidebar._sig
+        && (renderSidebar._building || contactListEl.querySelector('#cc-dm-box'))) return;
+      renderSidebar._sig = sig;
+      renderSidebar._building = true;
+
+      // A lista nova é montada FORA da tela e só entra quando Directs e Grupos estão prontos:
+      // nunca aparece Directs/Grupos vazio ou pela metade (o pisca-pisca).
+      const holder = document.createElement('div');
+      holder.innerHTML = '<div class="section-title cc-t-dm">Directs</div><div id="cc-dm-box"></div><div class="section-title cc-t-gr">Grupos</div><div id="cc-group-box"></div>';
+      const dmBox = holder.querySelector('#cc-dm-box');
+      const groupBox = holder.querySelector('#cc-group-box');
 
       const renderVersion = (renderSidebar._version = (renderSidebar._version || 0) + 1);
       const contacts = [...new Set((userProfile.contacts || []).filter(nick => typeof nick === 'string' && nick.trim()))];
+      let dmPending = contacts.length, groupsReady = false, swapped = false;
+      const trySwap = (force) => {
+        if (swapped || renderVersion !== renderSidebar._version) return;
+        if (!force && (dmPending > 0 || !groupsReady)) return;
+        swapped = true;
+        renderSidebar._building = false;
+        const top = contactListEl.scrollTop;
+        while (contactListEl.firstChild) contactListEl.removeChild(contactListEl.firstChild);
+        Array.from(holder.childNodes).forEach(node => contactListEl.appendChild(node));
+        contactListEl.scrollTop = top;
+      };
+      setTimeout(() => trySwap(true), 1200);   // rede lenta: mostra mesmo assim
       contacts.forEach(async (nick, ccIndex) => {
+       try {
         const item = document.createElement('div');
         item.dataset.ccOrder = String(ccIndex);
         item.className = `contact-item ${activeChat?.id === nick ? 'active' : ''}`;
@@ -3994,6 +4030,10 @@
         window.__clustercordApplyFrame?.(contactAvatar, data);
         const ccSlot = [...dmBox.children].find(el => Number(el.dataset.ccOrder) > ccIndex);
         dmBox.insertBefore(item, ccSlot || null);
+       } finally {
+        dmPending--;
+        trySwap();
+       }
       });
 
       if (unsubscribeGroups) unsubscribeGroups();
@@ -4006,7 +4046,7 @@
           cpRememberGroup(gId, group);
           if (activeChat?.type === 'group' && activeChat.id === gId) ccSyncActiveGroup(group);
 
-          let groupItem = document.getElementById(`group-item-${gId}`);
+          let groupItem = groupBox.querySelector('[id="group-item-' + gId + '"]');
           if (!groupItem) {
             groupItem = document.createElement('div');
             groupItem.id = `group-item-${gId}`;
@@ -4026,6 +4066,8 @@
           `;
           groupBox.appendChild(groupItem);
         });
+        groupsReady = true;
+        trySwap();
       });
     }
 
@@ -7613,6 +7655,19 @@
     }
     window.__ccOptionsApi = {
       nick: () => currentUser,
+      // V6.9: preferências de layout ficam na CONTA (valem em qualquer aparelho e não resetam ao entrar)
+      async saveUiPrefs(p) {
+        if (!currentUser) throw new Error('sem sessão');
+        const clean = {
+          size: [1, 0.75, 0.5, 0.45].includes(Number(p.size)) ? Number(p.size) : 1,
+          lang: ['pt', 'en', 'es', 'ja', 'ru', 'zh'].includes(p.lang) ? p.lang : 'pt',
+          first: p.first === 'gr' ? 'gr' : 'dm',
+          hideDm: !!p.hideDm,
+          hideGr: !!p.hideGr
+        };
+        await updateDoc(doc(db, 'users', currentUser), { uiPrefs: clean });
+        return clean;
+      },
       purchases() {
         const seen = new Set(); const out = [];
         const add = (x) => { if (x && x.id && !seen.has(x.id)) { seen.add(x.id); out.push(x); } };
@@ -19053,7 +19108,7 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
   const range = (id, label, val, max) => '<label class="f"><span>' + label + '</span>: <b>' + val + '%</b></label><input type="range" class="cc-range" data-r="' + esc(id) + '" min="0" max="' + max + '" value="' + val + '">';
   const bindOpts = (id) => () => body.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.k; P[k] = k === 'size' ? Number(b.dataset.v) : b.dataset.v;
-    save(); applySize(); applyOrg(); applyLang(); render(id);
+    save(); applySize(); applyOrg(); applyLang(); syncUp(); render(id);
   }));
   Object.assign(VIEWS, {
     size: [() => '<h4>Tamanho do layout</h4><div class="cco-opts">' + [1, .75, .5, .45].map((v) => opt('size', v, Math.round(v * 100) + '%')).join('') + '</div>', bindOpts('size')],
@@ -19090,12 +19145,53 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
       [['hideDm', 'Directs'], ['hideGr', 'Grupos']].map((x) => '<label class="cco-chk"><input type="checkbox" data-h="' + x[0] + '"' + (P[x[0]] ? '' : ' checked') + '><span>' + x[1] + '</span></label>').join('') +
       '<div class="cco-hint">Ocultar não remove contatos, grupos nem mensagens.</div>', () => {
       bindOpts('org')();
-      body.querySelectorAll('[data-h]').forEach((c) => c.addEventListener('change', () => { P[c.dataset.h] = !c.checked; save(); applyOrg(); }));
+      body.querySelectorAll('[data-h]').forEach((c) => c.addEventListener('change', () => { P[c.dataset.h] = !c.checked; save(); applyOrg(); syncUp(); }));
     }],
     credits: [() => [['Clustercord', 'https://www.youtube.com/@clustercord', 'https://www.instagram.com/clustercordoficial/'], ['Desenvolvedor', 'https://www.youtube.com/@Felypex', 'https://www.instagram.com/felipeandradegomes1/']]
       .map((c) => '<div class="cco-card"><h4>' + c[0] + '</h4><div class="cco-row">' + [['YouTube', c[1]], ['Instagram', c[2]]].map((l) => '<a class="cco-btn" href="' + l[1] + '" target="_blank" rel="noopener noreferrer">' + l[0] + '</a>').join('') + '</div></div>').join(''), () => {}]
   });
   applySize(); applyOrg(); applyLang();
+
+  /* ===== V6.9: tamanho, idioma e organização ficam salvos na CONTA ===== */
+  const SYNC_KEYS = ['size', 'lang', 'first', 'hideDm', 'hideGr'];
+  const pickPrefs = () => { const o = {}; SYNC_KEYS.forEach((k) => { o[k] = P[k]; }); return o; };
+  const validPrefs = (u) => {
+    const o = {};
+    if ([1, 0.75, 0.5, 0.45].includes(Number(u.size))) o.size = Number(u.size);
+    if (LANGS.includes(u.lang)) o.lang = u.lang;
+    if (u.first === 'dm' || u.first === 'gr') o.first = u.first;
+    if (typeof u.hideDm === 'boolean') o.hideDm = u.hideDm;
+    if (typeof u.hideGr === 'boolean') o.hideGr = u.hideGr;
+    return o;
+  };
+  let syncedKey = '', dirtyUntil = 0, syncTimer = 0, offered = false;
+  function syncUp() {
+    clearTimeout(syncTimer);
+    dirtyUntil = Date.now() + 5000;               // enquanto grava, ignora o eco vindo do servidor
+    syncTimer = setTimeout(async () => {
+      const A = window.__ccOptionsApi; if (!A || !A.saveUiPrefs) return;
+      try { await A.saveUiPrefs(pickPrefs()); syncedKey = JSON.stringify(pickPrefs()); }
+      catch (e) { console.warn('Não foi possível salvar as preferências na conta (ficam neste aparelho):', e); }
+    }, 400);
+  }
+  window.addEventListener('clustercord-profile-updated', () => {
+    const prof = window.__clustercordUserProfile || {};
+    if (!prof.nick) return;
+    const remote = prof.uiPrefs && typeof prof.uiPrefs === 'object' ? validPrefs(prof.uiPrefs) : null;
+    if (!remote || !Object.keys(remote).length) {            // conta ainda sem preferências salvas: guarda as deste aparelho
+      if (!offered) { offered = true; syncUp(); }
+      return;
+    }
+    offered = true;
+    if (Date.now() < dirtyUntil) return;
+    const next = Object.assign(pickPrefs(), remote);
+    const nextKey = JSON.stringify(next);
+    if (nextKey === syncedKey || nextKey === JSON.stringify(pickPrefs())) { syncedKey = nextKey; return; }
+    syncedKey = nextKey;
+    SYNC_KEYS.forEach((k) => { P[k] = next[k]; });
+    save(); applySize(); applyOrg(); applyLang();
+    if (!ov.hidden && ['size', 'lang', 'org'].includes(current)) render(current);
+  });
 
   function render(id) {
     const v = VIEWS[id]; if (!v) return;
