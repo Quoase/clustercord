@@ -3982,6 +3982,7 @@
         && (renderSidebar._building || contactListEl.querySelector('#cc-dm-box'))) return;
       renderSidebar._sig = sig;
       renderSidebar._building = true;
+      contactListEl.dataset.ccMe = currentUser;
 
       // A lista nova é montada FORA da tela e só entra quando Directs e Grupos estão prontos:
       // nunca aparece Directs/Grupos vazio ou pela metade (o pisca-pisca).
@@ -4010,6 +4011,7 @@
         item.dataset.ccOrder = String(ccIndex);
         item.className = `contact-item ${activeChat?.id === nick ? 'active' : ''}`;
         item.onclick = () => selectDirectChat(nick);
+        item.dataset.ccDm = nick;
 
         const data = await getUserData(nick);
         if (renderVersion !== renderSidebar._version) return;
@@ -7323,6 +7325,9 @@
           const messageIsGif = !messageImage && !messageVideo && !messageSticker && isAllowedGifUrl(storedMessageText);
           bubble.dataset.messageText = messageSticker ? '[Figurinha]' : messageImage ? '[Imagem]' : (messageVideo ? '[Vídeo]' : (messageIsGif ? '[GIF]' : storedMessageText));
           bubble.dataset.ccSender = msg.sender;
+          bubble.dataset.ccId = msg.id; bubble.dataset.ccAt = ccMessageTimeMs(msg);
+          chatMessagesEl.dataset.ccMe = currentUser;
+          chatMessagesEl.dataset.ccChat = activeChat.type + ':' + activeChat.id + (activeChat.type === 'group' ? ':' + activeChannel : '');
           if (Array.isArray(msg.mentions)) bubble.dataset.ccMentions = msg.mentions.join('\u0001');
 
           if (messageSticker) {
@@ -8747,10 +8752,8 @@
           const text = (bubble.dataset.messageText || textNode?.textContent || '').trim();
           if (!text) return;
 
-          replyTarget = { author, text };
-          replyMenu.style.left = `${Math.min(event.clientX, window.innerWidth - 170)}px`;
-          replyMenu.style.top = `${Math.min(event.clientY, window.innerHeight - 50)}px`;
-          replyMenu.style.display = 'block';
+          if (event.target.closest('textarea, input, .cc-edit-box')) return;
+          window.__ccMsgMenu?.(bubble, event, () => { replyTarget = { author, text }; replyMenu.querySelector('button').click(); });
         }, true);
 
         replyMenu.querySelector('button').addEventListener('click', () => {
@@ -9553,6 +9556,135 @@
   ['keydown', 'keypress'].forEach((type) => window.addEventListener(type, (e) => {
     if (e.key === 'Enter' && e.shiftKey && e.target && e.target.id === 'message-input') e.stopImmediatePropagation();
   }, true));
+</script>
+<style>
+#message-context-menu,.cc-msg-actions,.message-bubble .btn-delete-msg{display:none!important}
+.message-bubble{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .2s}
+.message-bubble.cc-holding{transform:scale(.96);transition:transform 2s linear}
+.message-bubble.cc-pinned{outline:1px solid #f0b232;outline-offset:2px}
+.message-bubble.cc-pinned::after{content:"📌";position:absolute;top:-9px;right:-7px;font-size:.75rem}
+.message-bubble.cc-flash{animation:ccFlash 1.6s}
+@keyframes ccFlash{20%,60%{box-shadow:0 0 0 5px #f0b23288}}
+.cc-ui{color:var(--text-main);font:inherit}
+.cc-ui button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:8px}
+.cc-ui button:hover,.cc-ui button:focus-visible{background:#8884}
+.cc-pop{position:fixed;z-index:100000;background:var(--bg-panel,#2b2d31);border:1px solid var(--border-color,#444);box-shadow:0 8px 28px #0007}
+.cc-bar{display:flex;gap:2px;padding:4px;border-radius:12px;animation:ccIn .12s}
+.cc-bar button{width:34px;height:34px;display:grid;place-items:center}
+.cc-sheet{left:0;right:0;bottom:0;margin:auto;max-width:520px;border-radius:20px 20px 0 0;padding:10px 10px calc(14px + env(safe-area-inset-bottom,0px));animation:ccUp .22s ease-out}
+.cc-sheet p{margin:2px 8px 12px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-row{display:flex;gap:4px}
+.cc-sheet .cc-row button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 2px;font-size:.75rem;background:#8882}
+.cc-ui button.cc-danger{color:var(--accent-danger,#f23f42)}
+.cc-ui svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cc-shade{position:fixed;inset:0;z-index:99999;background:#0008}
+.cc-modal{left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);max-height:84vh;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px}
+.cc-zoom{overflow:auto;background:#8881;border-radius:10px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:90px}
+.cc-zoom img,.cc-zoom video{max-width:100%;height:auto}
+#cc-pinbar{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--border-color,#444);background:var(--bg-panel,#2b2d31);cursor:pointer;font-size:.85rem;min-width:0;flex:none}
+#cc-pinbar[hidden]{display:none}
+#cc-pinbar span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cc-item{display:flex;gap:6px;align-items:center}
+.cc-item button:first-child{flex:1;min-width:0;text-align:left;padding:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cc-item button:last-child{padding:8px 12px}
+#cc-dm-box,#cc-group-box{display:flex;flex-direction:column}
+#contact-list .cc-gpin{order:-1;-webkit-touch-callout:none}
+#contact-list .cc-gpin .user-name::after{content:" 📌";font-size:.75em}
+@keyframes ccIn{from{opacity:0;scale:.9}}
+@keyframes ccUp{from{translate:0 100%}}
+@media(prefers-reduced-motion:reduce){.cc-pop,.message-bubble{animation:none!important;transition:none!important}}
+</style>
+<script>
+(()=>{
+const $=s=>document.querySelector(s), list=$('#chat-messages'), side=$('#cc-group-box')?.parentNode;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
+const I={reply:'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 6 6v5',pin:'M12 17v5M8 3h8l-1 6 3 4v2H6v-2l3-4z',info:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7h.01',edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',del:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'};
+let touch=false, layer=null, holding=false;
+const CHATS='[id^="group-item-"],[data-cc-dm]', keyOf=g=>g.dataset.ccDm?['directs',g.dataset.ccDm]:['groups',g.id.slice(11)];
+const me=()=>list.dataset.ccMe||$('#contact-list, .contact-list')?.dataset.ccMe||document.querySelector('[data-cc-me]')?.dataset.ccMe||'';
+const load=()=>{let d;try{d=JSON.parse(localStorage.getItem('cc_pins_'+me()))}catch(e){}return{msgs:d?.msgs||{},groups:d?.groups||[],directs:d?.directs||[]}};
+const save=d=>{try{localStorage.setItem('cc_pins_'+me(),JSON.stringify(d))}catch(e){alert('Não foi possível salvar a fixação neste aparelho.')}refresh()};
+const close=()=>{layer?.remove();layer=null};
+function open(box,shade){close();layer=el('div','cc-ui');if(shade){const s=el('div','cc-shade');s.onclick=close;layer.append(s);box.style.zIndex=100000}layer.append(box);document.body.append(layer)}
+function menu(acts,x,y,title){
+  const sheet=touch, box=el('div','cc-pop '+(sheet?'cc-sheet':'cc-bar')), row=sheet?el('div','cc-row'):box;
+  if(sheet){box.append(el('p','',title),row)}
+  box.setAttribute('role','menu');
+  acts.forEach(([icon,label,fn,danger])=>{const b=el('button',danger?'cc-danger':'');b.type='button';b.innerHTML=svg(I[icon]);b.title=label;b.setAttribute('aria-label',label);if(sheet)b.append(label);
+    const born=Date.now();b.onclick=()=>{if(sheet&&Date.now()-born<350)return;close();fn()};row.append(b)});
+  open(box,sheet);
+  if(!sheet){box.style.left=Math.max(8,Math.min(x,innerWidth-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(y-box.offsetHeight-6,innerHeight-box.offsetHeight-8))+'px'}
+}
+const preview=b=>{let t=b.dataset.messageText||'';if(t.startsWith('↩ Respondendo a: '))t=b.querySelector('.reply-answer-text')?.textContent||t;return t.trim().slice(0,120)||'Mensagem'};
+const author=b=>b.dataset.ccSender||'';
+function togglePin(chat,id,data){const d=load(),m=d.msgs[chat]||(d.msgs[chat]={});if(m[id])delete m[id];else m[id]=data;save(d)}
+function details(b){
+  const box=el('div','cc-pop cc-modal'), when=new Date(Number(b.dataset.ccAt)), view=el('div','cc-zoom'), inner=el('div'), range=el('input'), x=el('button','','Fechar');
+  b.childNodes.forEach(n=>{if(!n.matches?.('.cc-msg-actions,.btn-delete-msg'))inner.append(n.cloneNode(true))});
+  inner.style.zoom=1.4;view.append(inner);
+  range.type='range';range.min=1;range.max=3;range.step=.1;range.value=1.4;range.setAttribute('aria-label','Zoom da mensagem');range.oninput=()=>inner.style.zoom=range.value;
+  x.type='button';x.onclick=close;
+  box.append(el('strong','',author(b)),el('span','',when.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' às '+when.toLocaleTimeString('pt-BR')),view,range,x);
+  open(box,true);
+}
+window.__ccMsgMenu=(b,ev,reply)=>{
+  if(touch&&!holding)return;
+  const id=b.dataset.ccId;if(!id)return;
+  const chat=list.dataset.ccChat, pinned=!!load().msgs[chat]?.[id];
+  const edit=b.querySelector('.cc-act-edit'), own=b.querySelector('.cc-act-del'), mod=b.querySelector('.btn-delete-msg');
+  const a=[['reply','Responder',reply],['pin',pinned?'Desafixar':'Fixar',()=>togglePin(chat,id,{t:preview(b),a:author(b),at:+b.dataset.ccAt})],['info','Detalhes',()=>details(b)]];
+  if(edit)a.push(['edit','Editar',()=>edit.click()]);
+  if(own||mod)a.push(['del','Apagar',()=>{if(own)own.click();else if(confirm('Apagar esta mensagem? Essa ação não pode ser desfeita.'))mod.click()},true]);
+  menu(a,ev.clientX,ev.clientY,author(b)+': '+preview(b));
+};
+/* barra de fixadas */
+const bar=el('div','cc-ui');bar.id='cc-pinbar';bar.hidden=true;bar.tabIndex=0;bar.setAttribute('role','button');list.before(bar);
+const bubbleOf=id=>[...list.querySelectorAll('.message-bubble')].find(b=>b.dataset.ccId===id);
+function showPins(){
+  const chat=list.dataset.ccChat, box=el('div','cc-pop cc-modal');box.style.overflow='auto';box.append(el('strong','','Mensagens fixadas'));
+  Object.entries(load().msgs[chat]||{}).sort((a,b)=>b[1].at-a[1].at).forEach(([id,p])=>{
+    const row=el('div','cc-item'), go=el('button','',p.a+': '+p.t), un=el('button','','✕');un.title='Desafixar';
+    go.onclick=()=>{const b=bubbleOf(id);if(!b){go.textContent='Essa mensagem foi apagada ou ainda não carregou.';return}close();b.scrollIntoView({block:'center',behavior:'smooth'});b.classList.add('cc-flash');setTimeout(()=>b.classList.remove('cc-flash'),1700)};
+    un.onclick=()=>{togglePin(chat,id);load().msgs[chat]&&Object.keys(load().msgs[chat]).length?showPins():close()};
+    row.append(go,un);box.append(row)});
+  open(box,true);
+}
+bar.onclick=showPins;bar.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showPins()}};
+function refresh(){
+  const d=load(), pins=d.msgs[list.dataset.ccChat]||{}, all=Object.values(pins).sort((a,b)=>b.at-a.at), has=list.querySelector('.message-bubble');
+  list.querySelectorAll('.message-bubble').forEach(b=>b.classList.toggle('cc-pinned',!!pins[b.dataset.ccId]));
+  bar.hidden=!all.length||!has;
+  if(all.length){const t='📌 '+all.length+(all.length>1?' fixadas':' fixada')+' · '+all[0].a+': '+all[0].t;if(bar.textContent!==t)bar.replaceChildren(el('span','',t))}
+  document.querySelectorAll(CHATS).forEach(g=>{const[k,id]=keyOf(g);g.classList.toggle('cc-gpin',d[k].includes(id))});
+}
+let timer;const later=()=>{clearTimeout(timer);timer=setTimeout(refresh,80)};
+new MutationObserver(later).observe(list,{childList:true,subtree:true});
+/* grupos */
+function groupMenu(g,x,y){const[k,id]=keyOf(g),on=load()[k].includes(id);
+  menu([['pin',(on?'Desafixar ':'Fixar ')+(k==='groups'?'grupo':'conversa'),()=>{const d=load();d[k]=on?d[k].filter(i=>i!==id):[...d[k],id];save(d)}]],x,y,g.querySelector('.user-name')?.textContent||'Conversa')}
+addEventListener('contextmenu',e=>{const g=e.target.closest?.(CHATS);if(!g)return;e.preventDefault();e.stopImmediatePropagation();if(!touch)groupMenu(g,e.clientX,e.clientY)},true);
+/* segurar 2 segundos no toque */
+let hold,held,start,eat=0;
+const cancel=()=>{clearTimeout(hold);held?.classList.remove('cc-holding');held=null};
+addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';cancel();
+  if(layer&&!layer.contains(e.target))close();
+  if(!touch||e.target.closest('button,a,input,textarea,video,.cc-edit-box,.cc-ui'))return;
+  const t=e.target.closest('.message-bubble,'+CHATS);if(!t)return;
+  held=t;start=[e.clientX,e.clientY];if(t.matches('.message-bubble'))t.classList.add('cc-holding');
+  hold=setTimeout(()=>{cancel();eat=Infinity;navigator.vibrate?.(30);
+    if(t.matches('.message-bubble')){holding=true;t.dispatchEvent(new MouseEvent('cchold',{bubbles:true}));holding=false}else groupMenu(t)},2000)},true);
+/* reusa o preparo de resposta já existente */
+addEventListener('cchold',e=>{e.target.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))},true);
+addEventListener('pointermove',e=>{if(held&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>10)cancel()},true);
+['pointerup','pointercancel'].forEach(n=>addEventListener(n,()=>{cancel();if(eat===Infinity)eat=Date.now()+400},true));
+addEventListener('click',e=>{if(Date.now()<eat&&!layer?.contains(e.target)){e.preventDefault();e.stopImmediatePropagation()}},true);
+addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+addEventListener('resize',()=>{if(layer?.querySelector('.cc-bar'))close()});
+addEventListener('wheel',()=>{if(layer?.querySelector('.cc-bar'))close()},{passive:true});
+const sb=document.querySelector('[id="contact-list"]')||side||document.body;
+new MutationObserver(later).observe(sb,{childList:true,subtree:true});
+})();
 </script>
 </body>
 </html>
