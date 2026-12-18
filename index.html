@@ -2260,7 +2260,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updateCurrentUser, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { 
       getFirestore, doc, setDoc, getDoc, updateDoc, collection, addDoc, 
       query, where, onSnapshot, serverTimestamp, arrayUnion, arrayRemove, increment, 
@@ -2913,6 +2913,87 @@
       ouvirNovasConversasEPaginas();
       ccCoinDropStartReturner(); // V5.6: devolve Clustercoins soltas que ninguém pegou em 5 minutos
     }
+
+    /* ===== V7.2: contas salvas (até 3) sem guardar senha ===== */
+    const CC_ACC_MAX = 3, CC_ACC_KEY = 'cc_accounts';
+    const ccAccList = () => { try { const l = JSON.parse(localStorage.getItem(CC_ACC_KEY)); return Array.isArray(l) ? l : []; } catch (_) { return []; } };
+    const ccAccStore = (l) => localStorage.setItem(CC_ACC_KEY, JSON.stringify(l));
+    const ccSlots = {};
+    const ccSlotAuth = (n) => ccSlots[n] || (ccSlots[n] = getAuth(initializeApp(firebaseConfig, 'cc-acc-' + n)));
+    const ccSlotUser = (a) => new Promise((ok) => { const off = onAuthStateChanged(a, (u) => { setTimeout(() => off(), 0); ok(u); }); });
+    const ccFreeSlot = () => { const l = ccAccList(); return [1, 2, 3].find((n) => !l.some((x) => x.slot === n)); };
+    async function ccSaveCurrent() {
+      const l = ccAccList(), found = l.find((x) => x.nick === currentUser);
+      const slot = found ? found.slot : ccFreeSlot();
+      if (!slot || !auth.currentUser) return false;
+      await updateCurrentUser(ccSlotAuth(slot), auth.currentUser);
+      if (!found) ccAccStore([...l, { slot, nick: currentUser }]);
+      return true;
+    }
+    async function ccAddAccount(nick, pass) {
+      if (!/^[A-Za-z0-9_.-]{2,32}$/.test(nick) || !pass) throw new Error('Preencha o nickname e a senha.');
+      await ccSaveCurrent();
+      if (ccAccList().some((x) => x.nick === nick)) throw new Error('Essa conta já está salva.');
+      const slot = ccFreeSlot();
+      if (!slot) throw new Error('Limite de 3 contas. Remova uma para adicionar outra.');
+      const a = ccSlotAuth(slot);
+      const cred = await signInWithEmailAndPassword(a, authEmailForNick(nick), pass);
+      const snap = await getDoc(doc(db, 'users', nick));
+      if (!snap.exists() || (snap.data().uid && snap.data().uid !== cred.user.uid)) {
+        await signOut(a);
+        throw new Error('Confira o nickname, incluindo maiúsculas e minúsculas.');
+      }
+      ccAccStore([...ccAccList(), { slot, nick }]);
+    }
+    async function ccSwitchAccount(acc) {
+      const user = await ccSlotUser(ccSlotAuth(acc.slot));
+      if (!user) throw new Error('A sessão dessa conta expirou. Remova e adicione de novo.');
+      await user.getIdToken(true);
+      await ccSaveCurrent();
+      try { await leaveVoiceChannel(false); } catch (_) {}
+      try { if (!userProfile.presenceHidden) await sendPresence(false); } catch (_) {}
+      loginFlowInProgress = true; // o recarregamento abre a outra conta
+      try {
+        await updateCurrentUser(auth, user);
+        localStorage.setItem('clustercord_user', acc.nick);
+        location.reload();
+      } catch (e) { loginFlowInProgress = false; throw e; }
+    }
+    window.__ccAccounts = { render(box) {
+      const el = (t, props) => Object.assign(document.createElement(t), props);
+      const msg = el('div', { className: 'cco-msg' }); msg.setAttribute('role', 'status');
+      const run = async (btn, fn, redraw) => {
+        btn.disabled = true; msg.textContent = 'Aguarde...';
+        try { await fn(); if (redraw) this.render(box); else msg.textContent = ''; }
+        catch (e) {
+          console.error(e);
+          const c = String(e?.code || '');
+          msg.textContent = !c ? e.message : c.includes('invalid') || c.includes('wrong-password') || c.includes('user-not-found') ? 'Nickname ou senha incorretos.'
+            : c.includes('expired') || c.includes('disabled') ? 'A sessão dessa conta expirou. Remova e adicione de novo.' : 'Não foi possível concluir agora. Tente novamente.';
+          btn.disabled = false;
+        }
+      };
+      const button = (text, cls, fn, redraw) => { const b = el('button', { type: 'button', className: cls, textContent: text }); b.onclick = () => run(b, fn, redraw); return b; };
+      const list = ccAccList();
+      box.replaceChildren(el('div', { className: 'cco-hint', textContent: 'Salve até 3 contas neste aparelho e troque sem digitar a senha. Quem usar este aparelho também poderá entrar nelas.' }));
+      list.forEach((acc) => {
+        const row = el('div', {}); row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0';
+        const name = el('b', { textContent: acc.nick + (acc.nick === currentUser ? ' (em uso)' : '') }); name.style.cssText = 'flex:1;min-width:90px;overflow-wrap:anywhere';
+        row.append(name);
+        if (acc.nick !== currentUser) row.append(button('Trocar', 'cco-primary', () => ccSwitchAccount(acc)));
+        row.append(button('Remover', 'cco-danger', async () => { await signOut(ccSlotAuth(acc.slot)); ccAccStore(ccAccList().filter((x) => x.slot !== acc.slot)); }, true));
+        box.append(row);
+      });
+      if (!list.some((x) => x.nick === currentUser) && list.length < CC_ACC_MAX) box.append(button('Salvar a conta atual', 'cco-primary', ccSaveCurrent, true));
+      if (list.length < CC_ACC_MAX) {
+        const nick = el('input', { type: 'text', autocomplete: 'off', placeholder: 'Nickname' });
+        const pass = el('input', { type: 'password', autocomplete: 'off', placeholder: 'Senha' });
+        nick.setAttribute('aria-label', 'Nickname da outra conta'); pass.setAttribute('aria-label', 'Senha da outra conta');
+        box.append(el('label', { className: 'f', textContent: 'Entrar em outra conta' }), nick, pass,
+          button('Entrar e salvar', 'cco-primary', () => ccAddAccount(nick.value.trim(), pass.value), true));
+      }
+      box.append(msg);
+    } };
 
     document.getElementById('btn-logout').addEventListener('click', async () => {
       await leaveVoiceChannel(false);
@@ -4009,7 +4090,7 @@
        try {
         const item = document.createElement('div');
         item.dataset.ccOrder = String(ccIndex);
-        item.className = `contact-item ${activeChat?.id === nick ? 'active' : ''}`;
+        item.className = `contact-item ${activeChat?.id === nick ? 'active' : ''}${window.__ccIsPinned?.('directs', nick) ? ' cc-gpin' : ''}`;
         item.onclick = () => selectDirectChat(nick);
         item.dataset.ccDm = nick;
 
@@ -4042,7 +4123,7 @@
 
       const q = query(collection(db, "groups"), where("memberUids", "array-contains", authenticatedUid));
       unsubscribeGroups = onSnapshot(q, (snapshot) => {
-        [...snapshot.docs].sort((a, b) => String(a.data().name || '').localeCompare(String(b.data().name || ''), 'pt-BR', { sensitivity: 'base' })).forEach((docSnap) => {
+        [...snapshot.docs].sort((a, b) => String(a.data().name || '').localeCompare(String(b.data().name || ''), 'pt-BR', { sensitivity: 'base' })).forEach((docSnap, ccPos) => {
           const group = docSnap.data();
           const gId = docSnap.id;
           cpRememberGroup(gId, group);
@@ -4056,9 +4137,10 @@
 
           const unread = getGroupUnreadCount(gId, group.channels || ['geral']);
 
-          groupItem.className = `contact-item ${activeChat?.id === gId ? 'active' : ''}`;
+          const ccClass = `contact-item ${activeChat?.id === gId ? 'active' : ''}${window.__ccIsPinned?.('groups', gId) ? ' cc-gpin' : ''}`;
+          if (groupItem.className !== ccClass) groupItem.className = ccClass;
           groupItem.onclick = () => selectGroupChat(gId, group);
-          groupItem.innerHTML = `
+          const ccHtml = `
             ${cpGroupAvatarHtml(group)}
             <div class="user-info">
               <div class="user-name">${escapeHtml(group.name)}</div>
@@ -4066,7 +4148,8 @@
             </div>
             ${createMentionBadge(getGroupMentionCount(gId, group.channels || ['geral']))}${createUnreadBadge(unread)}
           `;
-          groupBox.appendChild(groupItem);
+          if (groupItem._ccHtml !== ccHtml) { groupItem._ccHtml = ccHtml; groupItem.innerHTML = ccHtml; }
+          if (groupBox.children[ccPos] !== groupItem) groupBox.insertBefore(groupItem, groupBox.children[ccPos] || null);
         });
         groupsReady = true;
         trySwap();
@@ -9651,12 +9734,18 @@ function showPins(){
   open(box,true);
 }
 bar.onclick=showPins;bar.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showPins()}};
+const sb=document.querySelector('[id="contact-list"]')||side||document.body;
+function pinSidebar(){
+  const d=load();
+  sb.querySelectorAll(CHATS).forEach(g=>{const[k,id]=keyOf(g);g.classList.toggle('cc-gpin',d[k].includes(id))});
+}
+window.__ccIsPinned=(k,id)=>load()[k].includes(id);
 function refresh(){
   const d=load(), pins=d.msgs[list.dataset.ccChat]||{}, all=Object.values(pins).sort((a,b)=>b.at-a.at), has=list.querySelector('.message-bubble');
   list.querySelectorAll('.message-bubble').forEach(b=>b.classList.toggle('cc-pinned',!!pins[b.dataset.ccId]));
   bar.hidden=!all.length||!has;
   if(all.length){const t='📌 '+all.length+(all.length>1?' fixadas':' fixada')+' · '+all[0].a+': '+all[0].t;if(bar.textContent!==t)bar.replaceChildren(el('span','',t))}
-  document.querySelectorAll(CHATS).forEach(g=>{const[k,id]=keyOf(g);g.classList.toggle('cc-gpin',d[k].includes(id))});
+  pinSidebar();
 }
 let timer;const later=()=>{clearTimeout(timer);timer=setTimeout(refresh,80)};
 new MutationObserver(later).observe(list,{childList:true,subtree:true});
@@ -9682,8 +9771,9 @@ addEventListener('click',e=>{if(Date.now()<eat&&!layer?.contains(e.target)){e.pr
 addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 addEventListener('resize',()=>{if(layer?.querySelector('.cc-bar'))close()});
 addEventListener('wheel',()=>{if(layer?.querySelector('.cc-bar'))close()},{passive:true});
-const sb=document.querySelector('[id="contact-list"]')||side||document.body;
-new MutationObserver(later).observe(sb,{childList:true,subtree:true});
+// síncrono: marca as fixadas antes de a tela ser desenhada (evita o pisca-pisca)
+new MutationObserver(pinSidebar).observe(sb,{childList:true,subtree:true});
+pinSidebar();
 })();
 </script>
 </body>
@@ -19038,7 +19128,7 @@ new MutationObserver(later).observe(sb,{childList:true,subtree:true});
 
   /* ---------------- Conta ---------------- */
   function viewAccount() {
-    return '<h4>Alterar senha</h4><div class="cco-card"><label class="f" for="cco-cur">Senha atual</label><input type="password" id="cco-cur" autocomplete="current-password">' +
+    return '<h4>Contas salvas</h4><div class="cco-card" id="cco-accs"></div><h4>Alterar senha</h4><div class="cco-card"><label class="f" for="cco-cur">Senha atual</label><input type="password" id="cco-cur" autocomplete="current-password">' +
       '<label class="f" for="cco-new">Nova senha</label><input type="password" id="cco-new" autocomplete="new-password" placeholder="Mínimo de 6 caracteres">' +
       '<label class="f" for="cco-con">Confirmar nova senha</label><input type="password" id="cco-con" autocomplete="new-password">' +
       '<label class="cco-chk"><input type="checkbox" id="cco-also" checked> Sair também de todos os outros dispositivos</label>' +
@@ -19048,6 +19138,7 @@ new MutationObserver(later).observe(sb,{childList:true,subtree:true});
       '<button type="button" class="cco-danger" id="cco-revoke">Sair de todos os dispositivos</button><div class="cco-msg" id="cco-rv-msg" role="status"></div></div>';
   }
   function bindAccount() {
+    window.__ccAccounts?.render($('#cco-accs', body));
     const A = O(); const m1 = $('#cco-pw-msg', body), m2 = $('#cco-rv-msg', body);
     $('#cco-pw', body).addEventListener('click', async (e) => {
       const b = e.currentTarget; const cur = $('#cco-cur', body).value, nw = $('#cco-new', body).value, con = $('#cco-con', body).value;
