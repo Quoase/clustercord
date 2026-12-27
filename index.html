@@ -3157,6 +3157,7 @@
     // Referência visual para camadas adicionais; não altera o fluxo original.
     window.__clustercordGetUserData = getUserData;
     window.__clustercordUserProfiles = usersCache;
+    window.__clustercordFetchUser = (nick) => getUserData(nick);
 
     // Clusterstore: a compra e a posse das molduras ficam persistidas no perfil do Firebase.
     const CLUSTERSTORE_FRAMES = {
@@ -3340,14 +3341,16 @@
       if (!Object.keys(update).length) return 'error';
 
       let result = 'error';
-      const userRef = doc(db, 'users', currentUser);
-      await runTransaction(db, async (transaction) => {
-        const snap = await transaction.get(userRef);
-        if (!snap.exists()) return;
-        if (!isClusterPlusActive(snap.data() || {})) { result = 'not-plus'; return; }
-        transaction.update(userRef, update);
+      // V7.7: gravação direta (sem transação). O app já mostra o tema novo na hora e um
+      // aviso de perfil que chegue durante o salvamento não traz o tema antigo de volta.
+      if (!isClusterPlusActive(userProfile)) return 'not-plus';
+      try {
+        await updateDoc(doc(db, 'users', currentUser), update);
         result = 'saved';
-      });
+      } catch (e) {
+        console.error('Erro ao salvar tema/cor:', e);
+        result = e?.code || 'error';
+      }
       return result;
     }
 
@@ -6043,6 +6046,7 @@
         startVoiceHeartbeat();
         startCallCoinRewards();
         playVoiceSound('self-join');
+        window.dispatchEvent(new CustomEvent('cc-fx', { detail: { type: 'call' } }));
 
         const participantsRef = collection(db, "voiceRooms", groupId, "participants");
 
@@ -6514,6 +6518,7 @@
       try {
         await ccAddMessageDoc(msgData);
         messagePersisted = true;
+        window.dispatchEvent(new CustomEvent('cc-fx', { detail: { type: 'send' } }));
         const sendSuccessAt = Date.now();
         recentMessageSendAt.set(sendKey, sendSuccessAt);
         setTimeout(() => {
@@ -6681,6 +6686,7 @@
       tracks.forEach(track => { track.enabled = !isMicMuted; });
       updateVoiceControls();
       playVoiceSound(isMicMuted ? 'mute' : 'unmute');
+      window.dispatchEvent(new CustomEvent('cc-fx', { detail: { type: 'mic', off: isMicMuted } }));
       await updateVoiceParticipantState({ muted: isMicMuted });
     }
 
@@ -6876,7 +6882,7 @@
         createVoiceScreenSurface(currentUser, localScreenStream, { local: true });
         syncScreenSelector([{ user: currentUser, sharingScreen: true }]);
         updateVoiceControls();
-        playVoiceSound('share-start');
+        playVoiceSound('share-start'); window.dispatchEvent(new CustomEvent('cc-fx', { detail: { type: 'share' } }));
         await updateVoiceParticipantState({ sharingScreen: true });
 
         videoTrack.onended = () => {
@@ -7744,6 +7750,11 @@
     window.__ccOptionsApi = {
       nick: () => currentUser,
       // V6.9: preferências de layout ficam na CONTA (valem em qualquer aparelho e não resetam ao entrar)
+      async saveViewPrefs(view) {
+        if (!currentUser) throw new Error('sem sessão');
+        await updateDoc(doc(db, 'users', currentUser), { 'uiPrefs.view': view });
+        userProfile.uiPrefs = { ...(userProfile.uiPrefs || {}), view };
+      },
       async saveUiPrefs(p) {
         if (!currentUser) throw new Error('sem sessão');
         const clean = {
@@ -7753,6 +7764,7 @@
           hideDm: !!p.hideDm,
           hideGr: !!p.hideGr
         };
+        if (userProfile?.uiPrefs?.view) clean.view = userProfile.uiPrefs.view; // V7.2: não apagar as preferências de visão
         await updateDoc(doc(db, 'users', currentUser), { uiPrefs: clean });
         return clean;
       },
@@ -7965,6 +7977,47 @@
       });
       ccRenderNicknameEditor();
     }
+
+    /* V7.4: ações de membro usadas pelo cartão de perfil do grupo (somente o dono) */
+    window.__ccMemberAdmin = {
+      isOwner: () => activeChat?.type === 'group' && isGroupOwner(activeChat.data),
+      isProtected: (m) => m === currentUser || m === activeChat?.data?.owner || isClustercordCreator(m),
+      nickname: (m) => ccGroupNickname(m, activeChat?.data),
+      setNickname: (m, v) => window.__ccMemberAdmin.isOwner() ? ccSaveGroupNickname(m, v) : false,
+      canDelete: (m) => (activeChat?.data?.messageDeletePermissions || []).includes(m),
+      async togglePermission(m) {
+        if (!this.isOwner() || this.isProtected(m)) return;
+        const has = this.canDelete(m);
+        await updateDoc(doc(db, 'groups', activeChat.id), { messageDeletePermissions: has ? arrayRemove(m) : arrayUnion(m) });
+        const list = (activeChat.data.messageDeletePermissions || []).filter(x => x !== m);
+        activeChat.data.messageDeletePermissions = has ? list : [...list, m];
+      },
+      async kick(m) {
+        if (!this.isOwner() || this.isProtected(m)) return false;
+        const uid = await getUserUid(m);
+        if (!uid) throw new Error('Não foi possível localizar a identidade segura deste membro.');
+        await updateDoc(doc(db, 'groups', activeChat.id), { members: arrayRemove(m), memberUids: arrayRemove(uid), messageDeletePermissions: arrayRemove(m) });
+        activeChat.data.members = activeChat.data.members.filter(x => x !== m);
+        activeChat.data.memberUids = (activeChat.data.memberUids || []).filter(x => x !== uid);
+        activeChat.data.messageDeletePermissions = (activeChat.data.messageDeletePermissions || []).filter(x => x !== m);
+        return true;
+      }
+    };
+
+    /* V7.5: conversar direto pelo cartão de perfil (adiciona o contato se faltar e envia) */
+    window.__ccQuickDM = async (nick, text) => {
+      const snap = await getDoc(doc(db, 'users', nick));
+      if (!snap.exists()) throw new Error('Usuário não encontrado.');
+      if ((snap.data().blockedUsers || []).includes(currentUser)) throw new Error('Você foi bloqueado por este usuário.');
+      if (!(userProfile.contacts || []).includes(nick)) {
+        await updateDoc(doc(db, 'users', currentUser), { contacts: arrayUnion(nick), pulledUsers: arrayUnion(nick) });
+      }
+      await selectDirectChat(nick);
+      messageInput.value = text;
+      const sent = await sendMessage();
+      messageInput.focus();
+      return sent;
+    };
 
     /* ===== V5.5.3 (ADITIVO): apelidos locais de grupo + menções (@, @all, @on) ===== */
     const CC_NICK_MAX = 24;
@@ -15931,7 +15984,7 @@ pinSidebar();
       if (result === 'saved') saveNote.textContent = 'Salvo ✓';
       else {
         saveNote.classList.add('err');
-        saveNote.textContent = result === 'not-plus' ? 'Seu Cluster+ não está ativo.' : 'Não foi possível salvar agora. Tente de novo.';
+        saveNote.textContent = result === 'not-plus' ? 'Seu Cluster+ não está ativo.' : 'Não foi possível salvar agora (' + result + '). Tente de novo.';
       }
       sync();
     });
@@ -18995,6 +19048,7 @@ pinSidebar();
     { id: 'profile', ico: '👤', label: 'Perfil & Personalização' },
     { id: 'plans', ico: '💳', label: 'Planos & Assinaturas' },
     { id: 'quality', ico: '📺', label: 'Qualidade & Frequência' },
+    { id: 'res', ico: '✨', label: 'Recursos' },
     { id: 'account', ico: '🔒', label: 'Conta' },
     { id: 'size', ico: '📐', label: 'Tamanho e Dimensões' },
     { id: 'lang', ico: '🌐', label: 'Idioma' },
@@ -19168,7 +19222,7 @@ pinSidebar();
     });
   }
 
-  const VIEWS = { profile: [viewProfile, bindProfile], plans: [viewPlans, () => {}], quality: [viewQuality, bindQuality], account: [viewAccount, bindAccount] };
+  const VIEWS = { res: [() => window.__ccRes.view(), () => window.__ccRes.bind()], profile: [viewProfile, bindProfile], plans: [viewPlans, () => {}], quality: [viewQuality, bindQuality], account: [viewAccount, bindAccount] };
   /* ===== V6.1: tamanho, idioma, volume, organização e créditos ===== */
   const P = Object.assign({ size: 1, lang: 'pt', mic: 100, out: 100, peers: {}, first: 'dm', hideDm: false, hideGr: false },
     (() => { try { return JSON.parse(localStorage.getItem('cc_prefs_v61')) || {}; } catch (e) { return {}; } })());
@@ -19464,5 +19518,506 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
     tabbar.appendChild(tab);
   }
   window.__ccOptions = { open, close };
+})();
+</script>
+
+<!-- V7.0 (ADITIVO): barra cinza de insígnias no perfil. Nada acima foi alterado. -->
+<style id="clustercord-badges-v70">
+  .cc-badge-bar { order: 2; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
+    min-width: 104px; min-height: 24px; box-sizing: border-box; padding: 2px 9px; border-radius: 999px;
+    background: rgba(148,155,164,.2); border: 1px solid rgba(181,186,193,.45); vertical-align: middle; }
+  .cc-badge-bar span { display: inline-flex; align-items: center; gap: 3px; font: 800 .7rem/1 'Outfit', sans-serif; color: #fff; white-space: nowrap; }
+  .cc-badge-bar svg { width: 17px; height: 17px; }
+  .cc-name-row:has(> .cc-badge-bar), .cc-pp-name-row { flex-wrap: wrap; row-gap: 4px; }
+</style>
+<script>
+(() => {
+  'use strict';
+  const HEART_USERS = ['felypex', 'luffyzin', 'anderlon', 'cainimes', 'nicolas333'];
+  const PLUS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#8b5cf6"/><path d="M12 6v12M6 12h12" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg>';
+  const HEART_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" stroke="#4b5058" stroke-width="1.2" d="M12 21S3 15.400 3 8.900C3 6 5.200 4 7.700 4c1.800 0 3.400 1 4.300 2.600C12.900 5 14.500 4 16.300 4 18.800 4 21 6 21 8.900 21 15.400 12 21 12 21z"/></svg>';
+
+  const dataOf = (nick) => {
+    const me = window.__clustercordUserProfile;
+    if (me && me.nick === nick) return me;
+    return (window.__clustercordUserProfiles || {})[nick] || null;
+  };
+
+  /* Tempo que ainda resta do Cluster+ */
+  const timeLeft = (data) => {
+    const ms = Number((data && data.clusterPlusUntil) || 0) - Date.now();
+    if (!(ms > 0)) return null;
+    const days = Math.floor(ms / 86400000);
+    if (days >= 1) return { short: days + 'd', long: days + (days === 1 ? ' dia' : ' dias') };
+    const hours = Math.floor(ms / 3600000);
+    if (hours >= 1) return { short: hours + 'h', long: hours + (hours === 1 ? ' hora' : ' horas') };
+    const min = Math.max(1, Math.floor(ms / 60000));
+    return { short: min + 'min', long: min + ' min' };
+  };
+
+  const paint = (row, nick, body, statClass) => {
+    if (!row || !nick) return;
+    let bar = row.querySelector(':scope > .cc-badge-bar');
+    if (!bar) {
+      bar = document.createElement('span');
+      bar.className = 'cc-badge-bar';
+      row.appendChild(bar);
+    }
+    const left = timeLeft(dataOf(nick));
+    const heart = HEART_USERS.includes(nick.toLowerCase());
+    const key = [nick, left && left.short, heart].join('|');
+    if (bar.dataset.key !== key) {
+      bar.dataset.key = key;
+      bar.innerHTML =
+        (left ? '<span role="img" title="Cluster+ · restam ' + left.long + '" aria-label="Cluster+, restam ' + left.long + '">' + PLUS_SVG + left.short + '</span>' : '') +
+        (heart ? '<span role="img" class="cc-heart" tabindex="0" title="Quem usou a tag “Fely” em um servidor do nosso Discord" aria-label="Quem usou a tag “Fely” em um servidor do nosso Discord">' + HEART_SVG + '</span>' : '');
+    }
+    if (!body) return;
+    let stat = body.querySelector(':scope > .cc-plus-time');
+    if (!left) { if (stat) stat.remove(); return; }
+    if (!stat) {
+      stat = document.createElement('div');
+      stat.className = statClass + ' cc-plus-time';
+      stat.innerHTML = '<span class="' + statClass + '-label">Cluster+</span><span class="' + statClass + '-value"></span>';
+      body.appendChild(stat);
+    }
+    const value = stat.lastChild, text = 'Restam ' + left.long;
+    if (value.textContent !== text) value.textContent = text;
+  };
+
+  window.__ccPaintBadges = (row, nick) => paint(row, nick);
+  const nickFrom = (id) => ((document.getElementById(id) || {}).textContent || '').replace(/^@/, '').trim();
+
+  const refresh = () => {
+    const name = document.getElementById('clustercord-profile-name');
+    const panel = document.getElementById('clustercord-user-profile-panel');
+    if (name && panel) paint(name.closest('.cc-name-row'), nickFrom('clustercord-profile-handle'), panel.querySelector('.clustercord-profile-body'), 'clustercord-profile-stat');
+    paint(document.querySelector('#cc-pp .cc-pp-name-row'), nickFrom('cc-pp-handle'), document.querySelector('#cc-pp .cc-pp-body'), 'cc-pp-stat');
+  };
+
+  const handle = document.getElementById('clustercord-profile-handle');
+  if (handle) new MutationObserver(refresh).observe(handle, { childList: true, characterData: true, subtree: true });
+  window.addEventListener('clustercord-user-updated', refresh);
+  window.addEventListener('clustercord-profile-updated', refresh);
+  setInterval(refresh, 1000);
+  refresh();
+})();
+</script>
+
+<!-- V7.1 (ADITIVO): esconder barra lateral, esconder nível do grupo, lista de membros e texto do coração. -->
+<style id="clustercord-group-view-v71">
+  .cc-view-btns { display: none; gap: 6px; margin-left: auto; margin-right: 6px; flex-wrap: wrap; }
+  #app-screen.cc-in-group .cc-view-btns { display: flex; }
+  .cc-view-btns button[aria-pressed="false"] { opacity: .6; }
+  #cc-members { display: none; flex: 0 0 230px; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 12px 8px;
+    background: var(--bg-panel); border-left: 1px solid var(--border-color); color: var(--text-main); }
+  #app-screen.cc-in-group.cc-mem-on #cc-members { display: block; }
+  #cc-members h4 { margin: 12px 8px 6px; font-size: .78rem; color: var(--text-muted); }
+  #cc-members .m { display: flex; align-items: center; gap: 9px; padding: 5px 8px; font-size: .88rem; font-weight: 600; min-width: 0; }
+  #cc-members .av { position: relative; flex: 0 0 32px; height: 32px; border-radius: 50%; background: #5865f2 center/cover; display: grid; place-items: center; color: #fff; }
+  #cc-members .av i { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: #80848e; border: 2px solid var(--bg-panel); }
+  #cc-members .av i.on { background: #23a55a; }
+  #cc-members .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #cc-members .x { display: none; float: right; }
+  #app-screen.cc-in-group.cc-lvl-off #cpt-gbar { display: none; }
+  @media (min-width: 701px) { #app-screen.cc-in-group.cc-side-off > .sidebar { display: none; } }
+  @media (max-width: 900px) {
+    #cc-members { position: fixed; z-index: 900; top: 0; bottom: 0; right: 0; width: min(260px, 82vw); padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+    #cc-members .x { display: block; }
+  }
+  @media (max-width: 700px) { .cc-view-btns .cc-b-side { display: none; } }
+  .cc-badge-bar .cc-heart { cursor: pointer; }
+  #cc-heart-tip { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 3000; max-width: 86vw; padding: 10px 14px;
+    border-radius: 10px; background: #111214; color: #fff; font-size: .82rem; text-align: center; }
+</style>
+<script>
+(() => {
+  'use strict';
+  const app = document.getElementById('app-screen');
+  const actions = document.getElementById('header-actions');
+  if (!app || !actions) return;
+  const narrow = () => window.matchMedia('(max-width: 900px)').matches;
+  /* V7.2: preferências salvas na conta (uiPrefs.view); o aparelho guarda só uma cópia de reserva */
+  let owner = '', view = {}, dirtyUntil = 0, offered = false;
+  const load = () => {
+    const prof = window.__clustercordUserProfile;
+    if (!prof || !prof.nick) return;
+    if (owner !== prof.nick) {
+      owner = prof.nick; offered = false; dirtyUntil = 0; view = {};
+      try { view = JSON.parse(localStorage.getItem('cc72_' + owner)) || {}; } catch (e) {}
+      if (!Object.keys(view).length) {          // aproveita o que foi escolhido na V7.1
+        try {
+          Object.keys(localStorage).forEach((k) => { if (k.startsWith('cc71_')) view[k.slice(5)] = localStorage.getItem(k) === '1'; });
+        } catch (e) {}
+      }
+    }
+    const remote = prof.uiPrefs && prof.uiPrefs.view;
+    if (remote) { if (Date.now() > dirtyUntil) view = Object.assign({}, remote); }
+    else if (!offered && Object.keys(view).length) { offered = true; save(); }
+  };
+  const save = () => {
+    try { localStorage.setItem('cc72_' + owner, JSON.stringify(view)); } catch (e) {}
+    dirtyUntil = Date.now() + 5000;
+    const api = window.__ccOptionsApi;
+    if (api && api.saveViewPrefs) api.saveViewPrefs(Object.assign({}, view))
+      .catch((e) => console.warn('Não foi possível salvar na conta (fica neste aparelho):', e));
+  };
+  window.__ccViewPref = { get: (k) => view[k], set: (k, v) => { load(); view[k] = v; save(); } };
+  const get = (k) => !!view[k];
+  const set = (k, v) => { view[k] = v; save(); };
+  let drawer = false, group = null, sig = '';
+
+  const btns = document.createElement('div');
+  btns.className = 'cc-view-btns';
+  const mk = (cls, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn-small btn-secondary ' + cls;
+    b.addEventListener('click', () => { fn(); refresh(); });
+    btns.appendChild(b); return b;
+  };
+  const bSide = mk('cc-b-side', () => { set('side', !get('side')); });
+  const bLvl = mk('cc-b-lvl', () => { const k = 'lvl_' + group; set(k, !get(k)); });
+  const bMem = mk('cc-b-mem', () => { if (narrow()) drawer = !drawer; else set('mem', !get('mem')); });
+  actions.parentNode.insertBefore(btns, actions);
+
+  const panel = document.createElement('aside');
+  panel.id = 'cc-members';
+  panel.setAttribute('aria-label', 'Membros do grupo');
+  app.appendChild(panel);
+
+  const fetched = new Set();
+  const render = (data) => {
+    const cache = window.__clustercordUserProfiles || {};
+    const members = data.members || [];
+    members.forEach((n) => {
+      if (!cache[n] && !fetched.has(n) && window.__clustercordFetchUser) { fetched.add(n); window.__clustercordFetchUser(n); }
+    });
+    const perms = data.messageDeletePermissions || [];
+    /* 1: dono · 2: com permissões (inclui o Criador) · 3: membros */
+    const rank = (n) => n === data.owner ? 0 : (perms.includes(n) || n.toLowerCase() === 'felypex') ? 1 : 2;
+    const online = (n) => { try { return window.__clustercordPresenceOf(n) === 'online'; } catch (e) { return false; } };
+    const rows = members.map((n) => ({ n, r: rank(n), on: online(n), p: (cache[n] && cache[n].photo) || '' }))
+      .sort((a, b) => a.r - b.r || b.on - a.on || a.n.localeCompare(b.n));
+    const next = JSON.stringify(rows);
+    if (next === sig) return;
+    sig = next;
+    panel.textContent = '';
+    const close = document.createElement('button');
+    close.type = 'button'; close.className = 'btn-small btn-secondary x'; close.textContent = 'Fechar';
+    close.onclick = () => { drawer = false; refresh(); };
+    panel.appendChild(close);
+    ['Dono', 'Com permissões', 'Membros'].forEach((title, r) => {
+      const list = rows.filter((m) => m.r === r);
+      if (!list.length) return;
+      const h = document.createElement('h4'); h.textContent = title + ' (' + list.length + ')'; panel.appendChild(h);
+      list.forEach((m) => {
+        const row = document.createElement('div'); row.className = 'm';
+        row.tabIndex = 0; row.setAttribute('role', 'button'); row.title = 'Ver perfil de ' + m.n;
+        row.onclick = () => window.__ccMemberCard(m.n);
+        row.onkeydown = (e) => { if (e.key === 'Enter') window.__ccMemberCard(m.n); };
+        const av = document.createElement('span'); av.className = 'av';
+        if (m.p) av.style.backgroundImage = 'url("' + m.p.replace(/["\\\r\n]/g, '') + '")';
+        else av.textContent = m.n.charAt(0).toUpperCase();
+        const dot = document.createElement('i'); if (m.on) dot.className = 'on'; av.appendChild(dot);
+        const name = document.createElement('span'); name.className = 'n'; name.textContent = m.n;
+        row.append(av, name); panel.appendChild(row);
+      });
+    });
+  };
+
+  const label = (b, text, shown) => { if (b.textContent !== text) b.textContent = text; b.setAttribute('aria-pressed', String(shown)); };
+  function refresh() {
+    load();
+    const sideOff = get('side'), memOff = get('mem');
+    const api = window.__clustercordClusterPoints;
+    const act = api && api.getActive();
+    const isGroup = !!(act && act.type === 'group' && act.data);
+    app.classList.toggle('cc-in-group', isGroup);
+    if (!isGroup) { group = null; drawer = false; sig = ''; return; }
+    if (group !== act.id) { group = act.id; drawer = false; sig = ''; }
+    if (window.matchMedia('(max-width: 700px)').matches && !app.classList.contains('mobile-chat-open')) drawer = false;
+    const lvlOff = get('lvl_' + group);
+    const memShown = narrow() ? drawer : !memOff;
+    app.classList.toggle('cc-side-off', sideOff);
+    app.classList.toggle('cc-lvl-off', lvlOff);
+    app.classList.toggle('cc-mem-on', memShown);
+    label(bSide, sideOff ? '☰ Mostrar conversas' : '⇤ Esconder conversas', !sideOff);
+    label(bLvl, lvlOff ? 'Mostrar nível' : 'Esconder nível', !lvlOff);
+    label(bMem, '👥 Membros', memShown);
+    render(act.data);
+  }
+  setInterval(refresh, 700);
+  const title = document.getElementById('active-chat-name');
+  if (title) new MutationObserver(refresh).observe(title, { childList: true, characterData: true, subtree: true });
+
+  /* No celular não existe "passar o mouse": tocar no coração mostra a descrição */
+  let timer;
+  document.addEventListener('click', (e) => {
+    const heart = e.target.closest && e.target.closest('.cc-heart');
+    if (!heart) return;
+    let tip = document.getElementById('cc-heart-tip');
+    if (!tip) { tip = document.createElement('div'); tip.id = 'cc-heart-tip'; tip.setAttribute('role', 'status'); document.body.appendChild(tip); }
+    tip.textContent = '🤍 ' + heart.title;
+    clearTimeout(timer); timer = setTimeout(() => tip.remove(), 3500);
+  });
+  refresh();
+})();
+</script>
+
+<!-- V7.5 (ADITIVO): cartão de perfil compacto à direita, controles do dono e conversa rápida. -->
+<style id="clustercord-member-card-v75">
+  #cc-members .m { cursor: pointer; border-radius: 8px; }
+  #cc-members .m:hover, #cc-members .m:focus-visible { background: rgba(255,255,255,.08); }
+  #cc-mcard { position: fixed; z-index: 2000; width: 310px; max-width: calc(100vw - 16px); overflow-x: hidden; overflow-y: auto; box-sizing: border-box;
+    border-radius: 14px; background: var(--bg-panel); color: var(--text-main); border: 1px solid var(--border-color); box-shadow: 0 16px 44px rgba(0,0,0,.55); }
+  #cc-mcard * { box-sizing: border-box; }
+  #cc-mcard .top { position: relative; height: 96px; margin-bottom: 44px; background: #3b3f46 center/cover; }
+  #cc-mcard .avpos { position: absolute; left: 16px; bottom: -38px; width: 76px; height: 76px; }
+  #cc-mcard .avw { position: relative; width: 76px; height: 76px; }
+  #cc-mcard .av { width: 76px; height: 76px; border-radius: 50%; border: 4px solid var(--bg-panel); background: #5865f2 center/cover; display: grid; place-items: center; font-size: 1.7rem; color: #fff; }
+  #cc-mcard .dot { position: absolute; right: 2px; bottom: 2px; z-index: 6; width: 18px; height: 18px; border-radius: 50%; border: 4px solid var(--bg-panel); background: #80848e; }
+  #cc-mcard .dot.on { background: #23a55a; }
+  #cc-mcard .b { padding: 0 14px 14px; display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; overflow-wrap: anywhere; }
+  #cc-mcard .name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 1.15rem; font-weight: 800; }
+  #cc-mcard small { color: var(--text-muted); }
+  #cc-mcard .box { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; gap: 8px; padding: 10px; border-radius: 10px; background: rgba(255,255,255,.05); }
+  #cc-mcard .box b { font-size: .8rem; }
+  #cc-mcard .line { display: flex; gap: 6px; align-items: center; }
+  #cc-mcard input { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(0,0,0,.28); color: var(--text-main); font: inherit; font-size: .85rem; }
+  #cc-mcard input:focus { outline: 2px solid var(--accent-blue); outline-offset: 0; }
+  #cc-mcard button { border: 0; border-radius: 8px; padding: 9px 12px; cursor: pointer; font: inherit; font-size: .82rem; font-weight: 700; color: var(--text-main); background: rgba(255,255,255,.09); }
+  #cc-mcard button:hover { filter: brightness(1.2); }
+  #cc-mcard button:disabled { opacity: .5; }
+  #cc-mcard .pri { background: var(--accent-blue); color: #fff; }
+  #cc-mcard .row { display: flex; justify-content: space-between; align-items: center; text-align: left; }
+  #cc-mcard .sw { flex: 0 0 36px; height: 20px; border-radius: 99px; background: #5b5f66; position: relative; }
+  #cc-mcard .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  #cc-mcard [aria-checked="true"] .sw { background: #23a55a; }
+  #cc-mcard [aria-checked="true"] .sw::after { left: 19px; }
+  #cc-mcard .kick { background: transparent; border: 1px solid var(--accent-danger); color: var(--accent-danger); }
+  #cc-mcard .kick:hover { background: var(--accent-danger); color: #fff; }
+  @media (max-width: 700px) { #cc-mcard { left: 8px !important; right: 8px !important; top: auto !important; bottom: 8px; width: auto; max-height: 82vh !important; } }
+</style>
+<script>
+(() => {
+  'use strict';
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const close = () => { const o = document.getElementById('cc-mcard'); if (o) o.remove(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  document.addEventListener('pointerdown', (e) => {
+    if (e.target.closest && !e.target.closest('#cc-mcard, #cc-members .m')) close();
+  }, true);
+  let anchorY = 80, seq = 0;
+  document.addEventListener('click', (e) => { const m = e.target.closest && e.target.closest('#cc-members .m'); if (m) anchorY = m.getBoundingClientRect().top; }, true);
+
+  const open = async (nick) => {
+    const ticket = ++seq;
+    let data = (window.__clustercordUserProfiles || {})[nick] || {};
+    const mine = window.__clustercordUserProfile;
+    const self = !!(mine && mine.nick === nick);
+    if (self) data = mine;
+    else if (window.__clustercordFetchUser) data = (await window.__clustercordFetchUser(nick)) || data;
+    if (ticket !== seq) return;
+    close();
+    const admin = window.__ccMemberAdmin;
+    let online = false;
+    try { online = window.__clustercordPresenceOf(nick) === 'online'; } catch (e) {}
+    const card = el('div'), top = el('div', 'top'), pos = el('div', 'avpos'), avw = el('div', 'avw'), av = el('div', 'av'), body = el('div', 'b');
+    card.id = 'cc-mcard'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Perfil de ' + nick);
+    if (data.photo) av.style.backgroundImage = 'url("' + String(data.photo).replace(/["\\\r\n]/g, '') + '")';
+    else av.textContent = nick.charAt(0).toUpperCase();
+    avw.appendChild(av); pos.append(avw, el('i', online ? 'dot on' : 'dot')); top.appendChild(pos); card.append(top, body); document.body.appendChild(card);
+    try { if (window.__ccApplyBanner) window.__ccApplyBanner(top, data); if (window.__clustercordApplyFrame) window.__clustercordApplyFrame(avw, data); } catch (e) {}
+
+    const name = el('div', 'name'); name.appendChild(el('span', '', nick)); body.appendChild(name);
+    if (window.__ccPaintBadges) window.__ccPaintBadges(name, nick);
+    body.appendChild(el('small', '', '@' + nick + ' · ' + (online ? 'Online' : 'Offline')));
+    body.appendChild(el('div', '', data.bio || 'Sem bio.'));
+    const day = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const streak = String(data.streakLastDay || '') >= day(y) ? Number(data.streakCount) || 0 : 0;
+    body.appendChild(el('small', '', 'Clustercoins: ' + (Number(data.clustercoins) || 0).toFixed(1) + (streak ? ' · 🔥 ' + streak + (streak === 1 ? ' dia' : ' dias') : '')));
+
+    const run = async (control, fn) => {
+      control.disabled = true;
+      try { await fn(); } catch (e) { alert('Não foi possível concluir: ' + (e.code || e.message)); }
+      control.disabled = false;
+    };
+    const btn = (parent, text, cls, fn) => {
+      const b = el('button', cls, text); b.type = 'button';
+      b.onclick = () => run(b, fn); parent.appendChild(b); return b;
+    };
+
+    if (admin && admin.isOwner()) {
+      const box = el('div', 'box'); box.appendChild(el('b', '', '👑 Gerenciar membro'));
+      const line = el('div', 'line'), input = el('input'); input.maxLength = 24; input.placeholder = 'Apelido no grupo';
+      input.setAttribute('aria-label', 'Apelido no grupo'); input.value = admin.nickname(nick) || '';
+      line.appendChild(input); box.appendChild(line);
+      btn(line, 'Salvar', 'pri', async () => { if (await admin.setNickname(nick, input.value)) await open(nick); });
+      if (admin.nickname(nick)) btn(box, 'Remover apelido', '', async () => { if (await admin.setNickname(nick, '')) await open(nick); });
+      if (!admin.isProtected(nick)) {
+        const perm = btn(box, '', 'row', async () => { await admin.togglePermission(nick); await open(nick); });
+        perm.append(el('span', '', 'Pode apagar mensagens'), el('span', 'sw'));
+        perm.setAttribute('role', 'switch'); perm.setAttribute('aria-checked', String(admin.canDelete(nick)));
+        btn(box, 'Expulsar do grupo', 'kick', async () => { if (confirm('Expulsar ' + nick + ' do grupo?') && await admin.kick(nick)) close(); });
+      }
+      body.appendChild(box);
+    }
+
+    /* Conversar: adiciona se ainda não tiver, envia e abre o bate-papo */
+    if (!self && nick !== 'ClusterBOT') {
+      const line = el('div', 'line'), input = el('input'); input.placeholder = 'Conversar com @' + nick; input.maxLength = 2000;
+      input.setAttribute('aria-label', 'Mensagem para ' + nick); line.appendChild(input); body.appendChild(line);
+      let sending = false;
+      const send = async () => {
+        const text = input.value.trim();
+        if (!text || sending || !window.__ccQuickDM) return;
+        sending = true;
+        await run(input, async () => { await window.__ccQuickDM(nick, text); close(); });
+        sending = false;
+      };
+      btn(line, '➤', 'pri', send).setAttribute('aria-label', 'Enviar');
+      input.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(); } };
+    }
+
+    const members = document.getElementById('cc-members');
+    const width = members ? members.getBoundingClientRect().width : 0;
+    card.style.right = (width && window.innerWidth > width + 330 ? width + 8 : 8) + 'px';
+    card.style.maxHeight = (window.innerHeight - 16) + 'px';
+    card.style.top = Math.max(8, Math.min(anchorY - 40, window.innerHeight - card.offsetHeight - 8)) + 'px';
+  };
+  window.__ccMemberCard = open;
+})();
+</script>
+
+<!-- V7.6 (ADITIVO): Recursos (Alto / Médio / Baixo) e animações do nível Alto. -->
+<style id="clustercord-resources-v76">
+  html[data-cc-res="baixo"] *, html[data-cc-res="baixo"] *::before, html[data-cc-res="baixo"] *::after {
+    animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
+  .ccr-card { display: flex; gap: 14px; align-items: center; width: 100%; margin-bottom: 10px; padding: 14px; border-radius: 14px; cursor: pointer; text-align: left;
+    border: 2px solid var(--border-color); background: rgba(255,255,255,.04); color: var(--text-main); font: inherit; }
+  .ccr-card i { font-style: normal; font-size: 1.6rem; }
+  .ccr-card b { display: block; } .ccr-card span { font-size: .8rem; color: var(--text-muted); }
+  .ccr-card[aria-checked="true"] { border-color: var(--accent-blue); background: linear-gradient(120deg, rgba(124,108,255,.28), rgba(255,95,162,.14)); box-shadow: 0 0 22px -8px var(--accent-blue); }
+  .ccr-fx { position: fixed; z-index: 4000; pointer-events: none; color: #fff; font-weight: 800; }
+</style>
+<script>
+(() => {
+  'use strict';
+  const LEVELS = [['alto', '🚀', 'Alto', 'Animações especiais ao enviar, entrar em call, mutar, transmitir e trocar de chat.'],
+    ['medio', '⚖️', 'Médio', 'O Clustercord normal.'],
+    ['baixo', '🍃', 'Baixo', 'Banners e fundos continuam aparecendo, mas parados.']];
+  const level = () => {
+    let v = window.__ccViewPref && window.__ccViewPref.get('res');
+        return v === 'alto' || v === 'baixo' ? v : 'medio';
+  };
+  window.__ccRes = {
+    view: () => '<h4>Recursos</h4>' + LEVELS.map(([id, ico, name, text]) =>
+      '<button type="button" role="radio" class="ccr-card" data-res="' + id + '" aria-checked="' + (level() === id) + '"><i>' + ico + '</i><div><b>' + name + '</b><span>' + text + '</span></div></button>').join(''),
+    bind: () => document.querySelectorAll('.ccr-card').forEach((card) => card.addEventListener('click', () => {
+      const id = card.dataset.res;
+      try { localStorage.setItem('cc_res', id); } catch (e) {}
+      if (window.__ccViewPref) window.__ccViewPref.set('res', id);
+      document.querySelectorAll('.ccr-card').forEach((c) => c.setAttribute('aria-checked', String(c === card)));
+      apply();
+      if (id === 'alto') play({ type: 'chat', name: 'Modo Alto ativado' });
+    }))
+  };
+
+  /* ---------- Baixo: congela GIF/WebP de banners e fundos no primeiro quadro ---------- */
+  const frozen = new Map(), cache = new Map();
+  const urlOf = (el) => { const m = /^url\("?(.*?)"?\)$/.exec(el.style.backgroundImage || ''); return m ? m[1] : ''; };
+  const still = (url) => {
+    if (!cache.has(url)) cache.set(url, new Promise((done) => {
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); done(c.toDataURL('image/png')); }
+        catch (e) { done(''); }
+      };
+      img.onerror = () => done('');
+      img.src = url;
+    }));
+    return cache.get(url);
+  };
+  const apply = () => {
+    const low = level() === 'baixo';
+    document.documentElement.setAttribute('data-cc-res', level());
+    if (low) {
+      document.querySelectorAll('.cc-has-banner, #cc-bg-layer, #cc-mcard .top').forEach((el) => {
+        const url = urlOf(el);
+        if (!/^data:image\/(gif|webp)|\.(gif|webp)(\?|$)/i.test(url)) return;
+        still(url).then((png) => {
+          if (!png || level() !== 'baixo' || urlOf(el) !== url) return;
+          el.style.backgroundImage = 'url("' + png + '")'; frozen.set(el, { url, png: urlOf(el) });
+        });
+      });
+    } else {
+      frozen.forEach((f, el) => { if (urlOf(el) === f.png) el.style.backgroundImage = 'url("' + f.url + '")'; });
+      frozen.clear();
+    }
+  };
+  setInterval(apply, 800);
+
+  /* ---------- Alto: animações ---------- */
+  const node = (css, html) => { const d = document.createElement('div'); d.className = 'ccr-fx'; d.style.cssText = css; d.innerHTML = html || ''; document.body.appendChild(d); return d; };
+  const run = (el, frames, ms, delay) => { el.animate(frames, { duration: ms, delay: delay || 0, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }).onfinish = () => el.remove(); };
+  const rect = (sel) => { const e = document.querySelector(sel); const r = e && e.getBoundingClientRect(); return r && r.width ? r : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 }; };
+  const mid = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+  const COLORS = ['#7c6cff', '#ff5fa2', '#ffd479', '#38e1c6'];
+  const burst = (x, y, n, far) => { for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, d = far * (.55 + Math.random() * .45), c = COLORS[i % 4];
+    run(node(`left:${x}px;top:${y}px;width:8px;height:8px;border-radius:50%;background:${c};box-shadow:0 0 12px ${c}`),
+      [{ transform: 'translate(-50%,-50%) scale(1.4)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) scale(0)`, opacity: 0 }], 750);
+  } };
+  const ring = (x, y, color, size, delay) => run(node(`left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;border-radius:50%;border:3px solid ${color};box-shadow:0 0 24px ${color},inset 0 0 24px ${color}`),
+    [{ transform: 'scale(.1)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], 1100, delay);
+  const pill = (x, y, text, color, ms) => run(node(`left:${x}px;top:${y}px;padding:9px 18px;border-radius:99px;background:rgba(17,12,30,.92);border:1px solid ${color};box-shadow:0 0 26px -4px ${color};white-space:nowrap`),
+    [{ transform: 'translate(-50%,14px) scale(.8)', opacity: 0 }, { transform: 'translate(-50%,0) scale(1)', opacity: 1, offset: .18 }, { opacity: 1, transform: 'translate(-50%,0)', offset: .78 }, { transform: 'translate(-50%,-14px)', opacity: 0 }], ms || 1500)
+    ;
+  const label = (x, y, text, color) => { pill(x, y, '', color); document.body.lastElementChild.textContent = text; };
+
+  function play(e) {
+    if (level() !== 'alto' || document.hidden) return;
+    const chat = rect('.chat-area'), [cx, cy] = mid(chat);
+    if (e.type === 'send') {
+      const [x, y] = mid(rect('#btn-send'));
+      const plane = node(`left:${x - 20}px;top:${y - 20}px;filter:drop-shadow(0 0 10px #7c6cff)`, '<svg width="40" height="40" viewBox="0 0 24 24"><path d="M2 21 23 12 2 3v7l15 2-15 2z" fill="#fff"/></svg>');
+      run(plane, [{ transform: 'translate(0,0) rotate(0) scale(.6)', opacity: 1 }, { transform: 'translate(-60px,-70px) rotate(-55deg) scale(1.2)', opacity: 1, offset: .45 }, { transform: 'translate(-220px,-260px) rotate(-40deg) scale(.4)', opacity: 0 }], 850);
+      burst(x, y, 14, 80); ring(x, y, '#ff5fa2', 110);
+    } else if (e.type === 'call') {
+      [0, 180, 360].forEach((d, i) => ring(cx, cy, COLORS[i === 2 ? 3 : i], 420, d));
+      for (let i = 0; i < 15; i++) run(node(`left:${cx - 112 + i * 16}px;top:${cy - 40}px;width:8px;height:80px;border-radius:9px;background:linear-gradient(#38e1c6,#7c6cff)`),
+        [{ transform: 'scaleY(.1)', opacity: 0 }, { transform: `scaleY(${.4 + Math.random()})`, opacity: 1, offset: .3 }, { transform: `scaleY(${.2 + Math.random() * .7})`, opacity: 1, offset: .65 }, { transform: 'scaleY(.05)', opacity: 0 }], 1300, i * 25);
+      label(cx, cy + 70, 'Você entrou na call', '#38e1c6');
+    } else if (e.type === 'mic') {
+      const color = e.off ? '#ff4d5e' : '#2ee58b';
+      const icon = node(`left:${cx - 55}px;top:${cy - 55}px;width:110px;height:110px;border-radius:50%;display:grid;place-items:center;background:rgba(17,12,30,.9);border:3px solid ${color};box-shadow:0 0 40px ${color}`,
+        `<svg width="62" height="62" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>${e.off ? `<path class="s" d="M4 4l16 16" stroke="${color}" stroke-width="2.6"/>` : ''}</svg>`);
+      const slash = icon.querySelector('.s');
+      if (slash) slash.animate([{ strokeDasharray: '23', strokeDashoffset: 23 }, { strokeDasharray: '23', strokeDashoffset: 0 }], { duration: 300, delay: 150, fill: 'both' });
+      run(icon, [{ transform: 'scale(.3) rotate(-20deg)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .25 }, { transform: 'scale(1)', opacity: 1, offset: .75 }, { transform: 'scale(.7)', opacity: 0 }], 1100);
+      if (!e.off) [0, 200].forEach((d) => ring(cx, cy, color, 260, d));
+      label(cx, cy + 75, e.off ? 'Microfone mutado' : 'Microfone ligado', color);
+    } else if (e.type === 'share') {
+      run(node(`left:${chat.left}px;top:${chat.top}px;width:${chat.width}px;height:${chat.height}px;box-sizing:border-box;border:4px solid #ff5fa2;border-radius:16px;box-shadow:0 0 40px #ff5fa2,inset 0 0 60px rgba(124,108,255,.6)`),
+        [{ transform: 'scale(.15)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: .35 }, { opacity: 1, offset: .75 }, { opacity: 0 }], 1500);
+      run(node(`left:${chat.left}px;top:${chat.top}px;width:${chat.width}px;height:4px;background:linear-gradient(90deg,transparent,#fff,transparent);box-shadow:0 0 30px 8px #ff5fa2`),
+        [{ transform: 'translateY(0)', opacity: 1 }, { transform: `translateY(${chat.height}px)`, opacity: .2 }], 900, 300);
+      label(cx, cy, '🔴 Transmissão ao vivo', '#ff5fa2');
+    } else if (e.type === 'chat') {
+      run(node(`left:${chat.left}px;top:${chat.top}px;width:${chat.width}px;height:${chat.height}px;background:linear-gradient(105deg,transparent 35%,rgba(124,108,255,.35) 47%,rgba(255,95,162,.35) 53%,transparent 65%);background-size:300% 100%`),
+        [{ backgroundPosition: '100% 0' }, { backgroundPosition: '0% 0' }], 650);
+      if (e.name) label(cx, chat.top + 90, e.name, '#7c6cff');
+    }
+  }
+  window.addEventListener('cc-fx', (ev) => play(ev.detail || {}));
+  const title = document.getElementById('active-chat-name');
+  let last = title ? title.textContent : '';
+  if (title) new MutationObserver(() => {
+    const name = title.textContent.trim();
+    if (name && name !== last && name !== 'Selecione uma conversa') play({ type: 'chat', name });
+    last = name;
+  }).observe(title, { childList: true, characterData: true, subtree: true });
+  apply();
 })();
 </script>
