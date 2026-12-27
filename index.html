@@ -19696,7 +19696,7 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
     /* 1: dono · 2: com permissões (inclui o Criador) · 3: membros */
     const rank = (n) => n === data.owner ? 0 : (perms.includes(n) || n.toLowerCase() === 'felypex') ? 1 : 2;
     const online = (n) => { try { return window.__clustercordPresenceOf(n) === 'online'; } catch (e) { return false; } };
-    const rows = members.map((n) => ({ n, r: rank(n), on: online(n), p: (cache[n] && cache[n].photo) || '' }))
+    const rows = members.map((n) => ({ n, r: rank(n), on: online(n), p: (cache[n] && cache[n].photo) || '', s: Number((data.pointsBy || {})['u_' + n]) || 0 }))
       .sort((a, b) => a.r - b.r || b.on - a.on || a.n.localeCompare(b.n));
     const next = JSON.stringify(rows);
     if (next === sig) return;
@@ -19720,7 +19720,18 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
         else av.textContent = m.n.charAt(0).toUpperCase();
         const dot = document.createElement('i'); if (m.on) dot.className = 'on'; av.appendChild(dot);
         const name = document.createElement('span'); name.className = 'n'; name.textContent = m.n;
-        row.append(av, name); panel.appendChild(row);
+        row.append(av, name);
+        /* Estrela de apoio: Clusterpoints que este membro colocou neste grupo */
+        const tier = [[8, '#ffd32a', 'Amarela'], [6, '#a855f7', 'Roxa'], [4, '#3b82f6', 'Azul'], [2, '#22c55e', 'Verde']].find((t) => m.s >= t[0]);
+        if (tier) {
+          const star = document.createElement('span');
+          star.style.cssText = 'display:inline-flex;flex:0 0 auto';
+          star.title = 'Estrela ' + tier[2] + ': colocou ' + m.s + ' Clusterpoints neste grupo';
+          star.setAttribute('role', 'img'); star.setAttribute('aria-label', star.title);
+          star.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="' + tier[1] + '" stroke="' + tier[1] + '" stroke-width="2" stroke-linejoin="round" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z"/></svg>';
+          row.appendChild(star);
+        }
+        panel.appendChild(row);
       });
     });
   };
