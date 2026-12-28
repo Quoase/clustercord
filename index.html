@@ -3270,7 +3270,7 @@
     };
 
     // ===== Cluster+ (V5.1, ADITIVO) =====
-    const CLUSTER_PLUS_THEMES = ['natal', 'dark', 'white', 'blue', 'pink', 'leonida'];
+    const CLUSTER_PLUS_THEMES = ['natal', 'dark', 'white', 'blue', 'pink', 'leonida', 'anonovo', 'oceano'];
 
     // Somente o Criador (Felypex) libera/estende/remove dias de Cluster+ de um usuário.
     async function grantClusterPlus(rawNick, rawDays) {
@@ -6221,6 +6221,7 @@
 
       activeVoiceChannel = null;
       isMicMuted = false;
+      if (isScreenSharing) window.dispatchEvent(new CustomEvent('cc-fx', { detail: { type: 'shareStop' } }));
       isScreenSharing = false;
       localScreenStream = null;
       localVoiceStream = null;
@@ -6843,6 +6844,7 @@
         removeVoiceScreenSurface(currentUser);
         syncScreenSelectorFromSurfaces();
         updateVoiceControls();
+        window.dispatchEvent(new CustomEvent('cc-fx', { detail: { type: 'shareStop' } }));
         await updateVoiceParticipantState({ sharingScreen: false });
         return;
       }
@@ -15873,7 +15875,9 @@ pinSidebar();
     { id: 'white', name: 'White',    bar: '#e6e9ee', panel: '#ffffff', chat: '#f5f6f8', accent: '#0a84ff', line: '#59606b' },
     { id: 'blue',  name: 'Blue',     bar: '#050f20', panel: '#0a1a33', chat: '#0d2243', accent: '#3aa0ff', line: '#8fa9cc' },
     { id: 'pink',  name: 'Pink',     bar: '#1a0a14', panel: '#250e1c', chat: '#2f1424', accent: '#ff5fa8', line: '#c99ab3' },
-    { id: 'leonida', name: 'Leonida 🌴', bar: '#12051f', panel: '#2a0f4a', chat: 'linear-gradient(160deg,#ffb347 0%,#ff5fa2 52%,#6a2fb0 100%)', accent: '#fff2f8', line: '#ffe3f1' }
+    { id: 'leonida', name: 'Leonida 🌴', bar: '#12051f', panel: '#2a0f4a', chat: 'linear-gradient(160deg,#ffb347 0%,#ff5fa2 52%,#6a2fb0 100%)', accent: '#fff2f8', line: '#ffe3f1' },
+    { id: 'anonovo', name: 'Ano novo 🎆', desc: 'Um feliz 2027 a todos', bar: '#02171c', panel: '#07262d', chat: 'linear-gradient(160deg,#02171c 0%,#0a3f43 55%,#f2a65a 100%)', accent: '#ffd45e', line: '#7ff5e1' },
+    { id: 'oceano', name: 'Oceano 🌊', desc: 'Mergulhe no fundo do mar', bar: '#021427', panel: '#05233f', chat: 'linear-gradient(180deg,#1aa7c9 0%,#0a5a8c 45%,#021427 100%)', accent: '#5ee7ff', line: '#ff9e7a' }
   ];
   const THEME_IDS = THEMES.map(t => t.id);
   const COLORS = ['#ff4d6d', '#ff9f1c', '#e6b800', '#12b76a', '#2ec4b6', '#3a86ff', '#8338ec', '#e91e8c'];
@@ -15937,7 +15941,7 @@ pinSidebar();
         '<div class="cc-theme-swatch" style="background:' + t.chat + '">' +
           '<i style="background:' + t.panel + '"></i>' +
           '<div class="cc-sw-chat"><span style="background:' + t.accent + ';width:70%"></span><span style="background:' + t.line + ';width:45%;opacity:.7"></span></div>' +
-        '</div><div class="cc-theme-name">' + t.name + '</div></button>';
+        '</div><div class="cc-theme-name">' + t.name + (t.desc ? '<small style="display:block;opacity:.75;font-weight:500">' + t.desc + '</small>' : '') + '</div></button>';
     });
     html += '</div>';
     html += '<div class="cc-plus-section-title" style="margin-top:1.3rem">Cor das mensagens</div><div class="cc-color-row">';
@@ -19818,8 +19822,17 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
   document.addEventListener('pointerdown', (e) => {
     if (e.target.closest && !e.target.closest('#cc-mcard, #cc-members .m')) close();
   }, true);
-  let anchorY = 80, seq = 0;
-  document.addEventListener('click', (e) => { const m = e.target.closest && e.target.closest('#cc-members .m'); if (m) anchorY = m.getBoundingClientRect().top; }, true);
+  let anchorY = 80, seq = 0, side = null;
+  document.addEventListener('click', (e) => { const m = e.target.closest && e.target.closest('#cc-members .m'); if (m) { anchorY = m.getBoundingClientRect().top; side = null; } }, true);
+  /* V7.10: foto dentro do bate-papo do grupo abre o mesmo cartão, à direita do clique */
+  document.addEventListener('click', (e) => {
+    const av = e.target.closest && e.target.closest('#chat-messages .msg-avatar[data-clustercord-avatar-nick]');
+    if (!av) return;
+    const api = window.__clustercordClusterPoints, act = api && api.getActive();
+    if (!act || act.type !== 'group') return;
+    side = av.getBoundingClientRect(); anchorY = side.top;
+    open(av.dataset.clustercordAvatarNick);
+  });
 
   const open = async (nick) => {
     const ticket = ++seq;
@@ -19859,7 +19872,9 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
       b.onclick = () => run(b, fn); parent.appendChild(b); return b;
     };
 
-    if (admin && admin.isOwner()) {
+    const group = window.__clustercordClusterPoints && window.__clustercordClusterPoints.getActive();
+    const isMember = !!(group && group.data && (group.data.members || []).includes(nick));
+    if (admin && admin.isOwner() && isMember) {
       const box = el('div', 'box'); box.appendChild(el('b', '', '👑 Gerenciar membro'));
       const line = el('div', 'line'), input = el('input'); input.maxLength = 24; input.placeholder = 'Apelido no grupo';
       input.setAttribute('aria-label', 'Apelido no grupo'); input.value = admin.nickname(nick) || '';
@@ -19895,6 +19910,11 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
     const width = members ? members.getBoundingClientRect().width : 0;
     card.style.right = (width && window.innerWidth > width + 330 ? width + 8 : 8) + 'px';
     card.style.maxHeight = (window.innerHeight - 16) + 'px';
+    if (side) {
+      const w = card.offsetWidth, fits = side.right + 12 + w <= window.innerWidth - 8;
+      card.style.right = 'auto';
+      card.style.left = Math.max(8, fits ? side.right + 12 : side.left - 12 - w) + 'px';
+    }
     card.style.top = Math.max(8, Math.min(anchorY - 40, window.innerHeight - card.offsetHeight - 8)) + 'px';
   };
   window.__ccMemberCard = open;
@@ -19989,6 +20009,8 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
 
   function play(e) {
     if (level() !== 'alto' || document.hidden) return;
+    if (document.documentElement.getAttribute('data-cc-theme') === 'anonovo' && window.__ccNyPlay) { window.__ccNyPlay(e); return; }
+    if (document.documentElement.getAttribute('data-cc-theme') === 'oceano' && window.__ccSeaPlay) { window.__ccSeaPlay(e); return; }
     const chat = rect('.chat-area'), [cx, cy] = mid(chat);
     if (e.type === 'send') {
       const [x, y] = mid(rect('#btn-send'));
@@ -20015,6 +20037,10 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
       run(node(`left:${chat.left}px;top:${chat.top}px;width:${chat.width}px;height:4px;background:linear-gradient(90deg,transparent,#fff,transparent);box-shadow:0 0 30px 8px #ff5fa2`),
         [{ transform: 'translateY(0)', opacity: 1 }, { transform: `translateY(${chat.height}px)`, opacity: .2 }], 900, 300);
       label(cx, cy, '🔴 Transmissão ao vivo', '#ff5fa2');
+    } else if (e.type === 'shareStop') {
+      run(node(`left:${chat.left}px;top:${chat.top}px;width:${chat.width}px;height:${chat.height}px;box-sizing:border-box;border:4px solid #ff5fa2;border-radius:16px;background:rgba(17,12,30,.55);box-shadow:0 0 40px #ff5fa2`),
+        [{ transform: 'scale(1)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: .15 }, { transform: 'scale(1,.012)', opacity: 1, offset: .55 }, { transform: 'scale(.02,.012)', opacity: 1, offset: .75 }, { transform: 'scale(0)', opacity: 0 }], 1100);
+      label(cx, cy + 40, '⏹️ Transmissão encerrada', '#ff5fa2');
     } else if (e.type === 'chat') {
       run(node(`left:${chat.left}px;top:${chat.top}px;width:${chat.width}px;height:${chat.height}px;background:linear-gradient(105deg,transparent 35%,rgba(124,108,255,.35) 47%,rgba(255,95,162,.35) 53%,transparent 65%);background-size:300% 100%`),
         [{ backgroundPosition: '100% 0' }, { backgroundPosition: '0% 0' }], 650);
@@ -20030,5 +20056,304 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
     last = name;
   }).observe(title, { childList: true, characterData: true, subtree: true });
   apply();
+})();
+</script>
+
+<!-- V7.8 (ADITIVO): tema "Ano novo" (Cluster+) e animações próprias no nível Alto. -->
+<style id="clustercord-newyear-theme">
+  html[data-cc-theme="anonovo"] {
+    --bg-dark: #02171c; --bg-panel: #07262d; --bg-chat: #0a2f36; --bg-input: #103c44;
+    --accent-blue: #0e9f94; --accent-danger: #ff6b57; --text-main: #fff8e7; --text-muted: #a9cfc9; --border-color: #2b6a68; }
+  html[data-cc-theme="anonovo"] body { background: #02171c; color: var(--text-main); }
+  #cc-ny { display: none; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 115%, #f2a65a 0%, #14706c 32%, #06303a 62%, #02171c 100%); }
+  html[data-cc-theme="anonovo"]:not([data-cc-bg]) #cc-ny { display: block; }
+  #cc-ny .year { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font: 900 clamp(5rem, 17vw, 15rem)/1 'Outfit', sans-serif; letter-spacing: .04em;
+    background: linear-gradient(100deg, #ffd45e, #fff3c4, #ff8a70, #7ff5e1, #ffd45e); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; opacity: .2; animation: ny-shine 9s linear infinite; }
+  #cc-ny .city { position: absolute; left: 0; right: 0; bottom: 0; height: 24%; display: flex; align-items: flex-end; gap: 4px; }
+  #cc-ny .city b { flex: 1; background: repeating-linear-gradient(transparent 0 9px, rgba(255,212,94,.35) 9px 12px, transparent 12px 18px), #021318; border-radius: 3px 3px 0 0; }
+  #cc-ny .p { position: absolute; width: 6px; height: 10px; border-radius: 2px; animation: ny-fall linear infinite; }
+  #cc-ny .p.up { width: 5px; height: 5px; border-radius: 50%; box-shadow: 0 0 10px 2px currentColor; animation-name: ny-rise; }
+  @keyframes ny-shine { to { background-position: 300% 0; } }
+  @keyframes ny-fall { from { transform: translateY(-5vh) rotate(0); } to { transform: translateY(108vh) rotate(720deg); } }
+  @keyframes ny-rise { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-85vh); opacity: 0; } }
+  html[data-cc-res="baixo"] #cc-ny .p { display: none; }
+  html[data-cc-theme="anonovo"]:not([data-cc-bg]) #app-screen { position: relative; z-index: 1; background: transparent; }
+  html[data-cc-theme="anonovo"]:not([data-cc-bg]) #app-screen :is(.sidebar, .chat-header, .channels-bar, .chat-input-area, #cc-members) {
+    background: rgba(4, 34, 40, .7); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-color: rgba(255, 212, 94, .25); }
+  html[data-cc-theme="anonovo"]:not([data-cc-bg]) #app-screen :is(.chat-area, .chat-messages) { background: transparent; }
+  .cc-theme-card[data-cc-theme-pick="anonovo"] { border-color: rgba(255, 212, 94, .6); }
+</style>
+<script>
+(() => {
+  'use strict';
+  const C = ['#ffd45e', '#ff8a70', '#7ff5e1', '#ffffff', '#7dffa8'];
+  const pick = (i) => C[i % C.length];
+  const scene = document.createElement('div');
+  scene.id = 'cc-ny'; scene.setAttribute('aria-hidden', 'true');
+  let html = '<div class="year">2027</div><div class="city">' + [45,70,38,90,55,30,80,48,66,35,95,52,42,75].map((h) => '<b style="height:' + h + '%"></b>').join('') + '</div>';
+  for (let i = 0; i < 46; i++) {
+    const up = i % 3 === 0;
+    html += '<i class="p' + (up ? ' up' : '') + '" style="left:' + (Math.random() * 100) + '%;' + (up ? 'bottom:8%;' : 'top:0;') + 'color:' + pick(i) + ';background:' + pick(i) +
+      ';animation-duration:' + (5 + Math.random() * 7) + 's;animation-delay:-' + (Math.random() * 12) + 's"></i>';
+  }
+  scene.innerHTML = html;
+  document.body.prepend(scene);
+
+  const add = (css, content, parent) => { const d = document.createElement('div'); d.className = 'ccr-fx'; d.style.cssText = css; d.innerHTML = content || ''; (parent || document.body).appendChild(d); return d; };
+  const run = (el, frames, ms, delay) => { el.animate(frames, { duration: ms, delay: delay || 0, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'both' }).onfinish = () => el.remove(); };
+  const firework = (x, y, size, delay, parent) => {
+    const color = pick(Math.floor(Math.random() * C.length));
+    for (let i = 0; i < 26; i++) {
+      const a = i / 26 * Math.PI * 2, d = size * (i % 2 ? 1 : .6);
+      const dot = add(`left:${x}px;top:${y}px;width:6px;height:6px;border-radius:50%;background:${i % 5 ? color : '#fff'};box-shadow:0 0 10px 2px ${color}`, '', parent);
+      if (parent) dot.style.position = 'absolute';
+      run(dot, [{ transform: 'translate(0,0) scale(1.3)', opacity: 0 }, { opacity: 1, offset: .08 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px)`, opacity: 1, offset: .7 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d + 45}px) scale(0)`, opacity: 0 }], 1300, delay);
+    }
+  };
+  /* Só no Alto: fogos ao fundo enquanto o tema está em uso */
+  setInterval(() => {
+    const root = document.documentElement;
+    if (document.hidden || root.getAttribute('data-cc-res') !== 'alto' || root.getAttribute('data-cc-theme') !== 'anonovo' || root.hasAttribute('data-cc-bg')) return;
+    firework(innerWidth * (.1 + Math.random() * .8), innerHeight * (.1 + Math.random() * .35), 80 + Math.random() * 70, 0, scene);
+  }, 2400);
+
+  const banner = (x, y, text, color) => {
+    const b = add(`left:${x}px;top:${y}px;padding:11px 22px;border-radius:99px;white-space:nowrap;background:linear-gradient(120deg,#063b40,#0f5a56);border:2px solid ${color};box-shadow:0 0 30px -2px ${color}`);
+    b.textContent = text;
+    run(b, [{ transform: 'translate(-50%,20px) scale(.7)', opacity: 0 }, { transform: 'translate(-50%,0) scale(1)', opacity: 1, offset: .2 }, { transform: 'translate(-50%,0)', opacity: 1, offset: .8 }, { transform: 'translate(-50%,-18px)', opacity: 0 }], 1700);
+  };
+  const confetti = (r, n) => { for (let i = 0; i < n; i++) run(add(`left:${r.left + Math.random() * r.width}px;top:${r.top}px;width:7px;height:12px;border-radius:2px;background:${pick(i)}`),
+    [{ transform: 'translateY(0) rotate(0)', opacity: 1 }, { transform: `translate(${Math.random() * 120 - 60}px,${r.height * (.35 + Math.random() * .5)}px) rotate(${540 + Math.random() * 360}deg)`, opacity: 0 }], 1200 + Math.random() * 500, Math.random() * 200); };
+  const box = (sel) => { const e = document.querySelector(sel), r = e && e.getBoundingClientRect(); return r && r.width ? r : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 }; };
+
+  window.__ccNyPlay = (e) => {
+    const chat = box('.chat-area'), cx = chat.left + chat.width / 2, cy = chat.top + chat.height / 2;
+    if (e.type === 'send') {
+      const b = box('#btn-send'), x = b.left + b.width / 2, y = b.top + b.height / 2, up = Math.min(260, y - 90);
+      run(add(`left:${x}px;top:${y}px;width:6px;height:34px;border-radius:9px;background:linear-gradient(#fff,#ffd45e,transparent);box-shadow:0 0 14px #ffd45e`),
+        [{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(-90px,${-up}px) rotate(-18deg)`, opacity: .9 }], 520);
+      firework(x - 90, y - up, 95, 500);
+    } else if (e.type === 'call') {
+      const glass = (side) => add(`left:${cx - 45}px;top:${cy - 60}px;filter:drop-shadow(0 0 14px #ffd45e)`,
+        '<svg width="90" height="120" viewBox="0 0 60 80" fill="none" stroke="#fff8e7" stroke-width="2.5"><path d="M18 8h24l-3 26a9 9 0 0 1-18 0z"/><path fill="#ffd45e" stroke="none" d="M20.500 20h19l-1.700 14a8 8 0 0 1-15.600 0z"/><path d="M30 43v27M18 72h24"/></svg>');
+      [-1, 1].forEach((s) => run(glass(s), [{ transform: `translateX(${s * 180}px) rotate(${s * 25}deg)`, opacity: 0 }, { transform: `translateX(${s * 30}px) rotate(${-s * 18}deg)`, opacity: 1, offset: .35 }, { transform: `translateX(${s * 42}px) rotate(${-s * 8}deg)`, opacity: 1, offset: .75 }, { transform: `translateX(${s * 60}px)`, opacity: 0 }], 1700));
+      [[-200, -80], [200, -110], [0, -170]].forEach((p, i) => firework(cx + p[0], cy + p[1], 90, 550 + i * 220));
+      banner(cx, cy + 85, '🥂 Um brinde! Você entrou na call', '#ffd45e');
+    } else if (e.type === 'mic') {
+      const color = e.off ? '#ff6b57' : '#7dffa8';
+      const clock = add(`left:${cx - 60}px;top:${cy - 60}px;width:120px;height:120px;border-radius:50%;background:#05262b;border:4px solid ${color};box-shadow:0 0 36px ${color}`,
+        `<svg width="112" height="112" viewBox="-56 -56 112 112" stroke="#fff8e7" stroke-width="4" stroke-linecap="round"><path d="M0-48v7M48 0h-7M0 48v-7M-48 0h7"/><path class="h" d="M0 0v-36"/><path d="M0 0l18 12"/></svg>`);
+      clock.querySelector('.h').animate([{ transform: 'rotate(-360deg)' }, { transform: 'rotate(0)' }], { duration: 700, easing: 'ease-out' });
+      run(clock, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: .2 }, { transform: 'scale(1)', opacity: 1, offset: .8 }, { transform: 'scale(.7)', opacity: 0 }], 1300);
+      if (!e.off) [-1, 1].forEach((s) => firework(cx + s * 120, cy - 30, 60, 200));
+      banner(cx, cy + 85, e.off ? '🤫 Microfone mutado' : '🎉 Microfone ligado', color);
+    } else if (e.type === 'share') {
+      [0, 1].forEach((i) => run(add(`left:${chat.left + i * chat.width / 2}px;top:${chat.top}px;width:${chat.width / 2}px;height:${chat.height}px;background:repeating-linear-gradient(90deg,#0f5a56 0 26px,#0a3f43 26px 52px);border-${i ? 'left' : 'right'}:5px solid #ffd45e;transform-origin:${i ? 'right' : 'left'}`),
+        [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)', offset: .3 }, { transform: 'scaleX(1)', offset: .45 }, { transform: 'scaleX(0)' }], 1500));
+      firework(cx, cy - 110, 130, 750); confetti(chat, 40);
+      banner(cx, cy, '🔴 Ao vivo na virada', '#ff8a70');
+    } else if (e.type === 'shareStop') {
+      [0, 1].forEach((i) => run(add(`left:${chat.left + i * chat.width / 2}px;top:${chat.top}px;width:${chat.width / 2}px;height:${chat.height}px;background:repeating-linear-gradient(90deg,#0f5a56 0 26px,#0a3f43 26px 52px);border-${i ? 'left' : 'right'}:5px solid #ffd45e;transform-origin:${i ? 'right' : 'left'}`),
+        [{ transform: 'scaleX(0)', opacity: 1 }, { transform: 'scaleX(1)', opacity: 1, offset: .4 }, { transform: 'scaleX(1)', opacity: 1, offset: .7 }, { transform: 'scaleX(1)', opacity: 0 }], 1600));
+      firework(cx, cy - 100, 80, 850);
+      banner(cx, cy, '🎬 Fim do show da virada', '#ffd45e');
+    } else if (e.type === 'chat') {
+      confetti(chat, 36);
+      if (e.name) banner(cx, chat.top + 90, '🎆 ' + e.name, '#7ff5e1');
+    }
+  };
+})();
+</script>
+
+<!-- V7.9 (ADITIVO): barras de rolagem arredondadas nas cores de cada tema. -->
+<style id="clustercord-scrollbars-v79">
+  @supports selector(::-webkit-scrollbar) {
+    html body #contact-list, html body #channels-bar, html body #chat-messages, html body #cc-members, html body #message-input, html body #cc-mcard { scrollbar-width: auto !important; scrollbar-color: auto !important; }
+    html body #contact-list::-webkit-scrollbar, html body #channels-bar::-webkit-scrollbar, html body #chat-messages::-webkit-scrollbar, html body #cc-members::-webkit-scrollbar, html body #message-input::-webkit-scrollbar, html body #cc-mcard::-webkit-scrollbar { width: 10px; height: 10px; }
+    html body #contact-list::-webkit-scrollbar-track, html body #channels-bar::-webkit-scrollbar-track, html body #chat-messages::-webkit-scrollbar-track, html body #cc-members::-webkit-scrollbar-track, html body #message-input::-webkit-scrollbar-track, html body #cc-mcard::-webkit-scrollbar-track { background: transparent; }
+    html body #contact-list::-webkit-scrollbar-button, html body #channels-bar::-webkit-scrollbar-button, html body #chat-messages::-webkit-scrollbar-button, html body #cc-members::-webkit-scrollbar-button, html body #message-input::-webkit-scrollbar-button, html body #cc-mcard::-webkit-scrollbar-button { display: none; }
+    html body #contact-list::-webkit-scrollbar-thumb, html body #channels-bar::-webkit-scrollbar-thumb, html body #chat-messages::-webkit-scrollbar-thumb, html body #cc-members::-webkit-scrollbar-thumb, html body #message-input::-webkit-scrollbar-thumb, html body #cc-mcard::-webkit-scrollbar-thumb { border-radius: 99px; border: 2px solid transparent; background-clip: padding-box;
+      background-color: var(--accent-blue); background-image: linear-gradient(180deg, var(--accent-blue), var(--accent-danger)); }
+    html body #contact-list::-webkit-scrollbar-thumb:hover, html body #channels-bar::-webkit-scrollbar-thumb:hover, html body #chat-messages::-webkit-scrollbar-thumb:hover, html body #cc-members::-webkit-scrollbar-thumb:hover, html body #message-input::-webkit-scrollbar-thumb:hover, html body #cc-mcard::-webkit-scrollbar-thumb:hover { border-width: 1px; }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    html body #contact-list, html body #channels-bar, html body #chat-messages, html body #cc-members, html body #message-input, html body #cc-mcard { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
+  }
+</style>
+
+<style id="clustercord-chat-avatar-v710">
+  #app-screen.cc-in-group #chat-messages .msg-avatar { cursor: pointer; }
+</style>
+
+<!-- V7.11 (ADITIVO): carta de Ano novo do ClusterBOT (28/12/2026 a 15/01/2027, uma vez por conta). -->
+<style id="clustercord-newyear-letter">
+  #cc-letter { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.68); }
+  #cc-letter .c { width: min(440px, 100%); max-height: 88vh; overflow-y: auto; box-sizing: border-box; padding: 20px; border-radius: 18px;
+    background: var(--bg-panel); color: var(--text-main); border: 2px solid #ffd45e; box-shadow: 0 0 44px -10px #ffd45e; animation: cc-letter-in .45s ease-out; }
+  #cc-letter .from { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  #cc-letter .av { flex: 0 0 44px; height: 44px; border-radius: 50%; background: #5865f2 center/cover; display: grid; place-items: center; font-size: 1.3rem; }
+  #cc-letter small { display: block; color: var(--text-muted); }
+  #cc-letter h2 { margin: 0 0 10px; font-size: 1.35rem; color: #ffd45e; }
+  #cc-letter p { margin: 0 0 10px; line-height: 1.55; font-size: .94rem; }
+  #cc-letter button { width: 100%; margin-top: 6px; padding: 12px; border: 0; border-radius: 10px; cursor: pointer; font: inherit; font-weight: 800; background: #ffd45e; color: #1c1500; }
+  @keyframes cc-letter-in { from { opacity: 0; transform: translateY(24px) scale(.94); } }
+</style>
+<script>
+(() => {
+  'use strict';
+  const START = new Date(2026, 11, 28), END = new Date(2027, 0, 16); /* até o fim do dia 15/01 */
+  const KEY = 'ny2027';
+  let readyAt = 0, opened = false;
+  const seen = (me) => {
+    if (me.uiPrefs && me.uiPrefs.view && me.uiPrefs.view[KEY]) return true;
+    if (window.__ccViewPref && window.__ccViewPref.get(KEY)) return true;
+    try { return localStorage.getItem('cc_' + KEY + '_' + me.nick) === '1'; } catch (e) { return false; }
+  };
+  const show = async (me) => {
+    opened = true;
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+    const overlay = el('div'); overlay.id = 'cc-letter';
+    const card = el('div', 'c'), from = el('div', 'from'), av = el('div', 'av', '🤖'), who = el('div');
+    card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Carta de Ano novo do ClusterBOT');
+    who.append(el('b', '', 'ClusterBOT'), el('small', '', 'Mensagem para @' + me.nick));
+    from.append(av, who);
+    card.append(from, el('h2', '', '🎆 Feliz 2027!'),
+      el('p', '', 'Olá, ' + me.nick + '!'),
+      el('p', '', 'Mais um ano está chegando, e o Clustercord quer agradecer por cada conversa, cada call, cada figurinha e cada risada que você dividiu por aqui.'),
+      el('p', '', 'Que 2027 traga saúde, alegria, boas amizades e muitos foguinhos acesos. Que os seus planos saiam do papel e que nunca falte alguém para dizer “entra na call”.'),
+      el('p', '', 'Um feliz 2027 a todos! 🥂'),
+      el('p', '', 'Com carinho, ClusterBOT.'));
+    const ok = el('button', '', 'Li a carta, fechar'); ok.type = 'button';
+    ok.onclick = () => {
+      try { localStorage.setItem('cc_' + KEY + '_' + me.nick, '1'); } catch (e) {}
+      if (window.__ccViewPref) window.__ccViewPref.set(KEY, true);
+      overlay.remove();
+    };
+    card.appendChild(ok); overlay.appendChild(card); document.body.appendChild(overlay); ok.focus({ preventScroll: true });
+    try {
+      const bot = window.__clustercordFetchUser && await window.__clustercordFetchUser('ClusterBOT');
+      if (bot && bot.photo) { av.textContent = ''; av.style.backgroundImage = 'url("' + String(bot.photo).replace(/["\\\r\n]/g, '') + '")'; }
+    } catch (e) {}
+  };
+  setInterval(() => {
+    const me = window.__clustercordUserProfile, app = document.getElementById('app-screen');
+    const inside = !!(me && me.nick && app && getComputedStyle(app).display !== 'none');
+    const letter = document.getElementById('cc-letter');
+    if (!inside) { if (letter) letter.remove(); readyAt = 0; opened = false; return; }
+    if (!readyAt) readyAt = Date.now() + 1500; /* espera as preferências da conta chegarem */
+    if (letter && seen(me)) { letter.remove(); return; }
+    const now = new Date();
+    if (!opened && Date.now() >= readyAt && now >= START && now < END && !seen(me)) show(me);
+  }, 500);
+})();
+</script>
+
+<!-- V7.12 (ADITIVO): tema "Oceano" (Cluster+), com cenário e animações próprias. -->
+<style id="clustercord-ocean-theme">
+  html[data-cc-theme="oceano"] {
+    --bg-dark: #021427; --bg-panel: #05233f; --bg-chat: #072d4d; --bg-input: #0b3b60;
+    --accent-blue: #0f8fb8; --accent-danger: #ff7f66; --text-main: #eefcff; --text-muted: #a6d3e4; --border-color: #1d5f85; }
+  html[data-cc-theme="oceano"] body { background: #021427; color: var(--text-main); }
+  #cc-sea { display: none; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+    background: linear-gradient(180deg, #137fa6 0%, #0a557f 30%, #06335a 62%, #021427 100%); }
+  html[data-cc-theme="oceano"]:not([data-cc-bg]) #cc-sea { display: block; }
+  #cc-sea .ray { position: absolute; top: -10%; width: 9vw; height: 85%; transform-origin: top; transform: rotate(14deg);
+    background: linear-gradient(rgba(190,250,255,.22), transparent); filter: blur(8px); animation: sea-sway 9s ease-in-out infinite alternate; }
+  #cc-sea .weed { position: absolute; bottom: -6px; width: 14px; border-radius: 99px 99px 0 0; background: linear-gradient(#2bb58a, #0b4b43); transform-origin: bottom; animation: sea-sway 4s ease-in-out infinite alternate; }
+  #cc-sea .sand { position: absolute; left: -5%; right: -5%; bottom: -50px; height: 90px; border-radius: 50%; background: #6d6448; opacity: .7; }
+  #cc-sea .fish { position: absolute; opacity: .55; animation: sea-swim linear infinite; }
+  #cc-sea .bub { position: absolute; bottom: -20px; border-radius: 50%; border: 1px solid rgba(220,252,255,.7); background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.7), transparent 45%); animation: sea-rise linear infinite; }
+  @keyframes sea-sway { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
+  @keyframes sea-swim { from { transform: translateX(-110vw); } to { transform: translateX(110vw); } }
+  @keyframes sea-rise { from { transform: translate(0,0); opacity: .9; } 50% { transform: translate(18px,-55vh); } to { transform: translate(-6px,-110vh); opacity: 0; } }
+  html[data-cc-res="baixo"] #cc-sea .bub { display: none; }
+  html[data-cc-theme="oceano"]:not([data-cc-bg]) #app-screen { position: relative; z-index: 1; background: transparent; }
+  html[data-cc-theme="oceano"]:not([data-cc-bg]) #app-screen :is(.sidebar, .chat-header, .channels-bar, .chat-input-area, #cc-members) {
+    background: rgba(3, 30, 55, .68); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-color: rgba(94, 231, 255, .25); }
+  html[data-cc-theme="oceano"]:not([data-cc-bg]) #app-screen :is(.chat-area, .chat-messages) { background: transparent; }
+  .cc-theme-card[data-cc-theme-pick="oceano"] { border-color: rgba(94, 231, 255, .6); }
+</style>
+<script>
+(() => {
+  'use strict';
+  const fishSvg = (color, w) => '<svg width="' + w + '" height="' + w * .6 + '" viewBox="0 0 50 30"><path fill="' + color + '" d="M2 4l12 9C20 3 38 2 48 15 38 28 20 27 14 17L2 26l4-11z"/><circle cx="39" cy="12" r="2.4" fill="#021427"/></svg>';
+  const scene = document.createElement('div');
+  scene.id = 'cc-sea'; scene.setAttribute('aria-hidden', 'true');
+  let html = [12, 34, 58, 80].map((x, i) => '<i class="ray" style="left:' + x + '%;animation-delay:-' + i * 2 + 's"></i>').join('') + '<i class="sand"></i>';
+  [3, 7, 11, 24, 46, 69, 86, 91, 96].forEach((x, i) => { html += '<i class="weed" style="left:' + x + '%;height:' + (60 + (i % 4) * 28) + 'px;animation-delay:-' + i * .6 + 's"></i>'; });
+  ['#ff9e7a', '#ffd36b', '#5ee7ff', '#b9a4ff', '#7dffc3'].forEach((c, i) => {
+    html += '<i class="fish" style="left:' + (8 + i * 19) + '%;top:' + (16 + (i * 29) % 58) + '%;animation-duration:' + (26 + i * 7) + 's;animation-delay:-' + i * 9 + 's">' + fishSvg(c, 34 + (i % 3) * 14) + '</i>';
+  });
+  for (let i = 0; i < 30; i++) { const d = 5 + Math.random() * 14; html += '<i class="bub" style="left:' + Math.random() * 100 + '%;width:' + d + 'px;height:' + d + 'px;animation-duration:' + (7 + Math.random() * 9) + 's;animation-delay:-' + Math.random() * 15 + 's"></i>'; }
+  scene.innerHTML = html;
+  document.body.prepend(scene);
+
+  const add = (css, content, parent) => { const d = document.createElement('div'); d.className = 'ccr-fx'; d.style.cssText = css; d.innerHTML = content || ''; (parent || document.body).appendChild(d); return d; };
+  const run = (el, frames, ms, delay) => { el.animate(frames, { duration: ms, delay: delay || 0, easing: 'cubic-bezier(.3,.6,.3,1)', fill: 'both' }).onfinish = () => el.remove(); };
+  const bubbles = (x, y, n, spread, rise) => { for (let i = 0; i < n; i++) { const d = 6 + Math.random() * 16, dx = (Math.random() - .5) * spread;
+    run(add(`left:${x}px;top:${y}px;width:${d}px;height:${d}px;border-radius:50%;border:1.5px solid #dffcff;background:radial-gradient(circle at 30% 30%,#fff,rgba(94,231,255,.15) 45%)`),
+      [{ transform: 'translate(0,0) scale(.2)', opacity: 0 }, { opacity: 1, offset: .15 }, { transform: `translate(${dx}px,${-rise * (.4 + Math.random() * .6)}px) scale(1)`, opacity: 0 }], 900 + Math.random() * 600, Math.random() * 200); } };
+  const ripple = (x, y, size, delay) => run(add(`left:${x - size / 2}px;top:${y - size / 4}px;width:${size}px;height:${size / 2}px;border-radius:50%;border:3px solid #5ee7ff;box-shadow:0 0 20px #5ee7ff`),
+    [{ transform: 'scale(.1)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], 1100, delay);
+  const banner = (x, y, text, color) => {
+    const b = add(`left:${x}px;top:${y}px;padding:11px 22px;border-radius:99px;white-space:nowrap;background:linear-gradient(120deg,#05345a,#0b6a86);border:2px solid ${color};box-shadow:0 0 30px -2px ${color}`);
+    b.textContent = text;
+    run(b, [{ transform: 'translate(-50%,26px)', opacity: 0 }, { transform: 'translate(-50%,-4px)', opacity: 1, offset: .22 }, { transform: 'translate(-50%,3px)', opacity: 1, offset: .5 }, { transform: 'translate(-50%,-3px)', opacity: 1, offset: .8 }, { transform: 'translate(-50%,-24px)', opacity: 0 }], 1700);
+  };
+  /* onda que sobe dentro da área do chat (recortada, nunca cobre outras partes) */
+  const wave = (r, from, to, ms) => {
+    const clip = add(`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;overflow:hidden`);
+    const w = add('position:absolute;left:0;top:0;width:200%;height:100%', '<svg width="100%" height="100%" viewBox="0 0 800 400" preserveAspectRatio="none"><path fill="rgba(36,190,220,.55)" d="M0 40Q50 0 100 40T200 40T300 40T400 40T500 40T600 40T700 40T800 40V400H0z"/></svg>', clip);
+    w.style.position = 'absolute';
+    w.animate([{ transform: `translate(0,${from}px)` }, { transform: `translate(-25%,${to}px)`, offset: .5 }, { transform: `translate(-50%,${from}px)` }], { duration: ms, easing: 'ease-in-out', fill: 'both' });
+    setTimeout(() => clip.remove(), ms);
+  };
+  /* Só no Alto: cardume ocasional ao fundo */
+  setInterval(() => {
+    const root = document.documentElement;
+    if (document.hidden || root.getAttribute('data-cc-res') !== 'alto' || root.getAttribute('data-cc-theme') !== 'oceano' || root.hasAttribute('data-cc-bg')) return;
+    const y = innerHeight * (.15 + Math.random() * .6);
+    for (let i = 0; i < 9; i++) { const f = add(`position:absolute;left:-60px;top:${y + (i % 3) * 22}px`, fishSvg('#9ef1ff', 24), scene); f.style.position = 'absolute';
+      run(f, [{ transform: 'translateX(0)', opacity: .8 }, { transform: `translateX(${innerWidth + 140}px) translateY(${Math.random() * 60 - 30}px)`, opacity: .8 }], 5200, i * 130); }
+  }, 7000);
+  const box = (sel) => { const e = document.querySelector(sel), r = e && e.getBoundingClientRect(); return r && r.width ? r : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 }; };
+
+  window.__ccSeaPlay = (e) => {
+    const chat = box('.chat-area'), cx = chat.left + chat.width / 2, cy = chat.top + chat.height / 2;
+    if (e.type === 'send') {
+      const b = box('#btn-send'), x = b.left + b.width / 2, y = b.top + b.height / 2;
+      bubbles(x, y, 18, 130, 240); ripple(x, y, 120);
+      run(add(`left:${x - 30}px;top:${y - 18}px;transform-origin:center`, fishSvg('#ff9e7a', 58)),
+        [{ transform: 'translate(40px,0) scaleX(-1)', opacity: 0 }, { opacity: 1, offset: .2 }, { transform: 'translate(-320px,-150px) scaleX(-1) rotate(-20deg)', opacity: 0 }], 1000);
+    } else if (e.type === 'call') {
+      [0, 220, 440].forEach((d) => ripple(cx, cy, 480, d));
+      run(add(`left:${cx - 130}px;top:${cy - 140}px;filter:drop-shadow(0 0 16px #5ee7ff)`,
+        '<svg width="260" height="130" viewBox="0 0 130 65"><path fill="#4fb4dd" d="M8 40C10 16 40 8 68 14c20 4 30 16 40 16 6 0 8-8 6-18 6 4 8 6 10 4 4 8 0 18-8 20-8 16-30 26-58 26S12 56 8 40z"/><path fill="#dff8ff" d="M12 46c16 8 44 10 68 0-12 14-56 18-68 0z"/><circle cx="28" cy="36" r="2.6" fill="#021427"/></svg>'),
+        [{ transform: 'translate(220px,20px)', opacity: 0 }, { transform: 'translate(0,-6px)', opacity: 1, offset: .4 }, { transform: 'translate(-30px,6px)', opacity: 1, offset: .7 }, { transform: 'translate(-240px,-20px)', opacity: 0 }], 1900);
+      bubbles(cx - 100, cy - 100, 14, 90, 170);
+      banner(cx, cy + 60, '🐋 Você mergulhou na call', '#5ee7ff');
+    } else if (e.type === 'mic') {
+      const color = e.off ? '#ff7f66' : '#7dffc3';
+      run(add(`left:${cx - 62}px;top:${cy - 62}px;width:124px;height:124px;border-radius:50%;display:grid;place-items:center;border:3px solid ${color};background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.75),rgba(9,62,96,.92) 40%);box-shadow:0 0 34px ${color}`,
+        `<svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>${e.off ? `<path d="M4 4l16 16" stroke="${color}" stroke-width="2.6"/>` : ''}</svg>`),
+        [{ transform: 'translateY(90px) scale(.3)', opacity: 0 }, { transform: 'translateY(-8px) scale(1.08)', opacity: 1, offset: .28 }, { transform: 'translateY(4px) scale(.98)', opacity: 1, offset: .55 }, { transform: 'translateY(-4px)', opacity: 1, offset: .8 }, { transform: 'scale(1.5)', opacity: 0 }], 1400);
+      if (!e.off) { ripple(cx, cy, 300); bubbles(cx, cy, 14, 220, 160); }
+      banner(cx, cy + 85, e.off ? '🐚 Microfone mutado' : '🫧 Microfone ligado', color);
+    } else if (e.type === 'share') {
+      wave(chat, chat.height, 0, 1700); bubbles(cx, chat.top + chat.height - 30, 30, chat.width * .8, chat.height);
+      banner(cx, cy, '🔱 Transmitindo das profundezas', '#5ee7ff');
+    } else if (e.type === 'shareStop') {
+      /* a maré desce: a água começa cheia e escoa para o fundo do chat */
+      run(add(`left:${chat.left}px;top:${chat.top}px;width:${chat.width}px;height:${chat.height}px;border-radius:40% 40% 0 0/24px 24px 0 0;background:linear-gradient(rgba(94,231,255,.55),rgba(5,60,100,.75));transform-origin:bottom`),
+        [{ transform: 'scaleY(1)', opacity: 0 }, { transform: 'scaleY(1)', opacity: 1, offset: .15 }, { transform: 'scaleY(.04)', opacity: .9, offset: .85 }, { transform: 'scaleY(0)', opacity: 0 }], 1600);
+      bubbles(cx, chat.top + chat.height - 20, 24, chat.width * .85, chat.height * .5);
+      ripple(cx, chat.top + chat.height - 40, 420, 900);
+      banner(cx, cy, '🐚 A maré baixou: transmissão encerrada', '#ff9e7a');
+    } else if (e.type === 'chat') {
+      wave(chat, chat.height, chat.height * .62, 1100); bubbles(cx, chat.top + chat.height - 20, 16, chat.width * .9, chat.height * .6);
+      if (e.name) banner(cx, chat.top + 90, '🌊 ' + e.name, '#5ee7ff');
+    }
+  };
 })();
 </script>
