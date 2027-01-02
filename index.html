@@ -7329,8 +7329,10 @@
         if (chatEpoch !== messageRenderEpoch) return;
         lastRenderedMsgs = msgs;
         msgs = [...new Map(msgs.filter(msg => msg?.id).map(msg => [msg.id, msg])).values()];
-        msgs.sort((a,b) => (a.timestamp?.seconds || 0) - (b.timestamp?.seconds || 0));
-        clearChatMessages();
+        msgs.sort((a,b) => (a.timestamp?.seconds ?? 9e12) - (b.timestamp?.seconds ?? 9e12));
+        const ccNovoChat = window.__ccScroll?.begin(activeChat.type + ':' + activeChat.id + ':' + (activeChat.type === 'group' ? activeChannel : ''), msgs, currentUser);
+        if (ccNovoChat) clearChatMessages();
+        const ccLote = document.createDocumentFragment(); // V7.14: monta tudo fora da tela e troca de uma vez
 
         let previousMessageDateKey = null;
 
@@ -7375,7 +7377,7 @@
             const label = document.createElement('span');
             label.textContent = getMessageDateLabel(messageDate);
             separator.appendChild(label);
-            chatMessagesEl.appendChild(separator);
+            ccLote.appendChild(separator);
             previousMessageDateKey = messageDateKey;
           }
 
@@ -7517,11 +7519,15 @@
           contentDiv.appendChild(bubble);
           wrapper.appendChild(avatarDiv);
           wrapper.appendChild(contentDiv);
-          chatMessagesEl.appendChild(wrapper);
+          ccLote.appendChild(wrapper);
         }
 
         if (chatEpoch === messageRenderEpoch && currentRenderPass === renderPass) {
-          chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+          window.__ccScroll?.keep();
+          clearChatMessages();
+          chatMessagesEl.appendChild(ccLote);
+          if (window.__ccScroll) window.__ccScroll.end();
+          else chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
         }
       };
 
@@ -20354,6 +20360,96 @@ Voltar|Back|Volver|戻る|Назад|返回`.split('\n').map((l) => l.split('|')
       wave(chat, chat.height, chat.height * .62, 1100); bubbles(cx, chat.top + chat.height - 20, 16, chat.width * .9, chat.height * .6);
       if (e.name) banner(cx, chat.top + 90, '🌊 ' + e.name, '#5ee7ff');
     }
+  };
+})();
+</script>
+
+<!-- V7.13 (ADITIVO): rolagem inteligente do bate-papo e aviso de novas mensagens. -->
+<style id="clustercord-newmsg-v713">
+  #cc-newmsg { position: fixed; z-index: 40; transform: translateX(-50%); display: none; align-items: center; gap: 10px; box-sizing: border-box; max-width: calc(100vw - 24px);
+    padding: 7px 7px 7px 16px; border-radius: 99px; white-space: nowrap; font-size: .84rem; font-weight: 700;
+    background: var(--bg-panel); color: var(--text-main); border: 1px solid var(--accent-blue); box-shadow: 0 8px 26px rgba(0,0,0,.4), 0 0 18px -6px var(--accent-blue); }
+  #cc-newmsg.on { display: flex; }
+  #cc-newmsg button { border: 0; border-radius: 99px; padding: 7px 13px; cursor: pointer; font: inherit; color: #fff; background: var(--accent-blue); }
+  html[data-cc-theme="anonovo"] #cc-newmsg { background: linear-gradient(120deg, #063b40, #0f5a56); border-color: #ffd45e; box-shadow: 0 0 24px -4px #ffd45e; }
+  html[data-cc-theme="anonovo"] #cc-newmsg button { background: #ffd45e; color: #1c1500; }
+  html[data-cc-theme="anonovo"] #cc-newmsg span::before { content: '🎆 '; }
+  html[data-cc-theme="oceano"] #cc-newmsg { background: linear-gradient(120deg, #05345a, #0b6a86); border-color: #5ee7ff; box-shadow: 0 0 24px -4px #5ee7ff; }
+  html[data-cc-theme="oceano"] #cc-newmsg button { background: #5ee7ff; color: #02222f; }
+  html[data-cc-theme="oceano"] #cc-newmsg span::before { content: '🌊 '; }
+</style>
+<script>
+(() => {
+  'use strict';
+  const box = document.getElementById('chat-messages');
+  if (!box) return;
+  let key = null, known = new Set(), stick = true, first = true, pending = false, lastY = 0, lastH = 0;
+
+  const pill = document.createElement('div');
+  pill.id = 'cc-newmsg'; pill.setAttribute('role', 'status');
+  pill.innerHTML = '<span>Novas mensagens enviadas</span><button type="button">Ver agora ⬇</button>';
+  document.body.appendChild(pill);
+
+  const dist = () => box.scrollHeight - box.scrollTop - box.clientHeight;
+  const remember = () => { lastY = box.scrollTop; lastH = box.scrollHeight; };
+  const bottom = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'instant' }); remember(); };
+  const place = () => {
+    const r = box.getBoundingClientRect();
+    /* V7.15: a 10 mensagens (ou mais) do fim o botão aparece mesmo sem novidade */
+    const msgs = box.querySelectorAll('.message-wrapper');
+    const far = !stick && msgs.length >= 10 && msgs[msgs.length - 10].getBoundingClientRect().top >= r.bottom - 1;
+    const text = pending ? 'Novas mensagens enviadas' : 'Voltar às mensagens atuais';
+    const label = pill.firstElementChild;
+    if (label.textContent !== text) label.textContent = text;
+    const show = (pending || far) && r.width > 0 && r.height > 0;
+    pill.classList.toggle('on', show);
+    if (!show) return;
+    pill.style.left = (r.left + r.width / 2) + 'px';
+    pill.style.top = (r.bottom - pill.offsetHeight - 12) + 'px';
+  };
+  const arrived = () => { stick = true; pending = false; place(); };
+  pill.querySelector('button').addEventListener('click', () => { arrived(); bottom(); });
+
+  /* Só deixa de acompanhar quando a tela SOBE sem o conteúdo ter mudado (rolagem de verdade) */
+  box.addEventListener('scroll', () => {
+    const y = box.scrollTop, h = box.scrollHeight, d = dist();
+    if (d <= 4) arrived();
+    else if (y < lastY && h === lastH) stick = false;
+    else if (y > lastY && d < 40) arrived();
+    lastY = y; lastH = h;
+    place();
+  }, { passive: true });
+
+  /* Tudo que cresce depois (fotos, vídeos, figurinhas, molduras, selos) mantém a tela no fim */
+  const follow = () => { if (stick && box.clientHeight && dist() > 1) bottom(); else lastH = box.scrollHeight; };
+  new MutationObserver(follow).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'src'] });
+  box.addEventListener('load', follow, true);
+  box.addEventListener('loadedmetadata', follow, true);
+  if (window.ResizeObserver) new ResizeObserver(() => { follow(); place(); }).observe(box);
+  /* Abrir uma conversa pela lista sempre começa na última mensagem */
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#contact-list, #channels-bar')) { key = null; pending = false; stick = true; place(); } }, true);
+  setInterval(() => { follow(); place(); }, 150);
+
+  let keepY = 0;
+  window.__ccScroll = {
+    /* devolve true quando é outra conversa */
+    begin(chat, msgs, me) {
+      const other = chat !== key;
+      if (other) { key = chat; known = new Set(); first = true; stick = true; pending = false; }
+      const fresh = msgs.filter((m) => !known.has(m.id));
+      msgs.forEach((m) => known.add(m.id));
+      if (!first && fresh.length) {
+        if (fresh.some((m) => m.sender === me)) { stick = true; pending = false; }  // a própria mensagem desce
+        else if (!stick) pending = true;
+      }
+      return other;
+    },
+    end() {
+      if (stick) bottom(); else { box.scrollTo({ top: keepY, behavior: 'instant' }); remember(); }
+      if (known.size) first = false;
+      place();
+    },
+    keep() { keepY = box.scrollTop; }
   };
 })();
 </script>
